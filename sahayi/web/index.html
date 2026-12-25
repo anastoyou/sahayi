@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sahayi</title>
+  <link rel="stylesheet" href="/web/app.css">
+  <script src="/web/app.js" defer></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand"><span class="mark" lang="ml">സ</span> Sahayi</div>
+    <button id="new-chat" class="wide">New chat</button>
+    <nav id="chats" aria-label="Chats"></nav>
+    <button id="open-settings" class="wide quiet">Settings</button>
+  </aside>
+
+  <main>
+    <header>
+      <button id="menu" class="quiet" aria-label="Show chats">☰</button>
+      <span id="status" role="status">Ready</span>
+      <label class="switch" title="Listen again after each spoken reply">
+        <input type="checkbox" id="hands-free"> Hands-free
+      </label>
+    </header>
+
+    <section id="messages" aria-live="polite"></section>
+
+    <div id="approvals"></div>
+    <div id="notice" role="alert" hidden></div>
+
+    <form id="composer">
+      <button type="button" id="mic" class="round" aria-label="Speak" title="Speak">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm6-3a6 6 0 0 1-12 0M12 18v3"/></svg>
+      </button>
+      <textarea id="input" rows="1" aria-label="Message"
+        placeholder="Ask in English or മലയാളം"></textarea>
+      <button id="send" class="round primary" aria-label="Send" title="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+      </button>
+      <button type="button" id="stop" class="danger" title="Ctrl+Alt+Q" hidden>Stop</button>
+    </form>
+  </main>
+
+  <dialog id="settings">
+    <form id="settings-form">
+      <h2>Settings</h2>
+
+      <h3>AI service</h3>
+      <label>Service <select name="provider"></select></label>
+      <label id="base-url-row">Service address
+        <input name="base_url" type="url" placeholder="http://localhost:11434/v1/">
+      </label>
+      <label>Model
+        <input name="model" list="models" autocomplete="off">
+        <datalist id="models"></datalist>
+      </label>
+      <label>Speech recognition
+        <select name="speech_provider">
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+        </select>
+      </label>
+      <div id="keys"></div>
+      <button type="button" id="test-connection">Save and test connection</button>
+      <p id="test-result" role="status"></p>
+      <p class="privacy">
+        <strong>Privacy:</strong> your messages, voice recordings, screenshots and the
+        content of files the assistant reads are sent to the AI service you choose. On
+        Gemini's free tier, Google may use this data to improve its products and human
+        reviewers may read it. Do not use the free tier for confidential work. Replies
+        read aloud are sent to Microsoft's online voice service.
+      </p>
+
+      <h3>Permissions</h3>
+      <label>Ask before
+        <select name="permission_mode">
+          <option value="ask_sensitive">Risky actions</option>
+          <option value="ask_changes">Every change</option>
+        </select>
+      </label>
+      <label>Most steps in one task
+        <input name="max_steps" type="number" min="1" max="1000" required>
+      </label>
+
+      <h3>Voice</h3>
+      <label class="switch">
+        <input type="checkbox" name="speak_replies"> Read replies aloud
+      </label>
+      <label>English voice
+        <select name="voice_english">
+          <option value="en-US-AriaNeural">Aria (US)</option>
+          <option value="en-IN-NeerjaNeural">Neerja (India)</option>
+          <option value="en-IN-PrabhatNeural">Prabhat (India)</option>
+        </select>
+      </label>
+      <label>Malayalam voice
+        <select name="voice_malayalam">
+          <option value="ml-IN-SobhanaNeural">Sobhana</option>
+          <option value="ml-IN-MidhunNeural">Midhun</option>
+        </select>
+      </label>
+
+      <h3>What Sahayi remembers</h3>
+      <ul id="memories"></ul>
+      <p id="plugin-errors"></p>
+
+      <div class="actions">
+        <button type="button" id="close-settings">Cancel</button>
+        <button class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

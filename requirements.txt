@@ -1,0 +1,33 @@
+# Windows integration
+pywin32
+pywinauto
+comtypes
+win32more-core==0.8.*
+win32more-microsoft-windows-sdk-win32metadata==0.8.*
+psutil
+pycaw
+screen-brightness-control
+send2trash
+
+# Screen capture
+pillow
+
+# Browser automation
+playwright
+
+# AI providers (OpenAI-compatible protocol)
+openai
+pydantic>=2
+
+# Voice
+sounddevice
+numpy
+edge-tts
+
+# Interface
+fastapi
+uvicorn[standard]
+pywebview
+
+# Tests
+pytest
