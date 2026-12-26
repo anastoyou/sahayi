@@ -4,6 +4,4 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.log
-# These hold access to the AI gateway. Never commit them.
-gateway-link.json
 Sahayi-for-other-PCs.zip

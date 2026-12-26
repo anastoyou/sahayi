@@ -1,0 +1,4 @@
+{
+  "database": "postgresql://sahayi_reader:K-kLDZViHrUpFN1ccy3V6i8IkIMAhPXN4qWQHGh3LeI@ep-raspy-term-bipv5c0q-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
+  "instance": "main-gateway"
+}

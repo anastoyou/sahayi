@@ -59,7 +59,7 @@ def _pack() -> None:
     ).stdout.decode("utf-8")
     files = [ROOT / name for name in listed.split("\0") if name]
     with zipfile.ZipFile(PACKAGE, "w", zipfile.ZIP_DEFLATED) as package:
-        for path in [*files, LINK_FILE]:
+        for path in {*files, LINK_FILE}:
             if path.is_file():
                 package.write(path, Path("Sahayi") / path.relative_to(ROOT))
 
@@ -98,8 +98,8 @@ def main() -> None:
         sys.exit("The gateway has not saved its address yet. Start it, then try again.")
     _pack()
     print(f"Ready: {PACKAGE}")
-    print("Unzip it on the other PC and double-click start.bat. Keep this file private:")
-    print("anyone who has it can use your AI gateway.")
+    print("Unzip it on the other PC and double-click start.bat. Anyone who has this file")
+    print("can use your AI gateway. If gateway-link.json changed, commit and push it too.")
 
 
 if __name__ == "__main__":
