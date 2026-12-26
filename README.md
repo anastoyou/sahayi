@@ -7,9 +7,9 @@ first, change **Ask before** in Settings.
 
 ## Start
 
-You need Windows 10 or 11, Python 3.12, Microsoft Edge and an internet connection.
+You need Windows 10 or 11, Microsoft Edge and an internet connection. Python is included.
 
-1. Double-click `start.bat`. The first start installs what the app needs.
+1. Double-click `start.bat`. The first start downloads what the app needs.
 2. Type a message. Sahayi uses your personal AI gateway at `http://127.0.0.1:8787`, with
    `GATEWAY_FIXED_API_KEY` from `%USERPROFILE%\ai-gateway\.env`, so there is no key to
    enter. The gateway must be running (`python run.py` in `ai-gateway`).
@@ -64,7 +64,7 @@ Microsoft. See [docs/SECURITY.md](docs/SECURITY.md).
 
 - **Log:** `%LOCALAPPDATA%\Sahayi\sahayi.log`
 - **Microphone:** allow desktop apps in Windows Settings > Privacy > Microphone.
-- **Setup failed:** delete the `.venv` folder and run `start.bat` again.
+- **Setup failed:** run `start.bat` again. If that fails too, delete `.venv` and `.tools`.
 - **Usage limit reached:** wait, or check the quota with your AI service.
 
 ## Development
