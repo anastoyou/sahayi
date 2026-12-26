@@ -7,6 +7,7 @@ from typing import Any
 
 import openai
 
+from . import link
 from .config import Settings, get_api_key
 from .errors import AgentError
 from .gateway import GatewayClient
@@ -44,6 +45,8 @@ def create_client(
     base_url = override or details.base_url
     if not base_url:
         raise AgentError("Enter the address of the AI service in Settings.")
+    if name == "gateway" and not override and link.in_use():
+        return GatewayClient()
     key = get_api_key(name)
     if details.needs_key and not key:
         raise AgentError(f"Add your {details.label} API key in Settings first.")

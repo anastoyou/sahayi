@@ -12,7 +12,11 @@
 - **Local server:** it listens on 127.0.0.1 only and needs a random token that changes
   at every start.
 - **API keys:** stored in Windows Credential Manager, not in the settings file.
-  The AI gateway key is read from `%USERPROFILE%\ai-gateway\.env` and is not copied.
+  The AI gateway key is read from `%USERPROFILE%\ai-gateway\.env`.
+- **Other PCs:** `python -m sahayi.share` stores that key, readable, in the gateway's Neon
+  database. `gateway-link.json` holds a login that can only read the gateway's address
+  and key. Whoever has the file can use the gateway. To cut everyone off, change
+  `GATEWAY_FIXED_API_KEY`, delete `gateway-link.json` and run the command again.
 - **Files:** deleting uses the Recycle Bin. Copying and moving never overwrite.
 
 ## What leaves this PC

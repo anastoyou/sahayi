@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from sahayi.core import config, gateway, providers
+from sahayi.core import config, gateway, link, providers
 from sahayi.core.agent import Agent
 from sahayi.core.config import Settings
 from sahayi.core.memory import MemoryStore
@@ -159,6 +159,37 @@ def test_retries_and_errors(agent, service, monkeypatch):
     with pytest.raises(providers.AgentError, match="rejected the key"):
         run(agent)
     assert not agent.busy
+
+
+def test_other_pc_follows_the_gateway(agent, service, tmp_path, monkeypatch):
+    async def no_wait(_):
+        pass
+
+    lookups = []
+    good = f"http://127.0.0.1:{service.server_port}"
+
+    async def find_gateway():
+        if link._known is None:
+            lookups.append(1)
+            # Port 9 refuses connections, like an address from before a restart.
+            url = "http://127.0.0.1:9" if len(lookups) == 1 else good
+            link._known = link.Address(url, "gw-shared")
+        return link._known
+
+    monkeypatch.setattr(gateway.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(link, "_known", None)
+    monkeypatch.setattr(link, "find_gateway", find_gateway)
+    monkeypatch.setattr(link, "LINK_FILE", tmp_path / "gateway-link.json")
+    monkeypatch.setattr(link, "GATEWAY_ENV", tmp_path / ".env")
+    monkeypatch.setattr(providers, "get_api_key", lambda _: None)
+    agent.settings.base_url = ""
+    link.LINK_FILE.write_text("{}")
+    service.answers += ["one", "two"]
+    assert [run(agent), run(agent)] == ["one", "two"]
+    assert len(lookups) == 2  # The old address, then the new one, which is remembered
+    assert service.requests[0][0]["x-api-key"] == "gw-shared"
+    link.GATEWAY_ENV.write_text("")
+    assert not link.in_use()  # The PC with the gateway talks to it directly
 
 
 def test_key_comes_from_the_gateway_settings(tmp_path, monkeypatch):

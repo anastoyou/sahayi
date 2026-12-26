@@ -15,7 +15,17 @@ You need Windows 10 or 11, Python 3.12, Microsoft Edge and an internet connectio
    enter. The gateway must be running (`python run.py` in `ai-gateway`).
 
 The gateway model is `opus`; choose `sonnet` or `haiku` in **Settings** for faster
-replies. On another PC, enter the gateway's address and key there.
+replies.
+
+### Other PCs
+
+Run `.venv\Scripts\python -m sahayi.share` on the PC with the gateway. It creates
+`Sahayi-for-other-PCs.zip`. Unzip that on another PC and double-click `start.bat`; there
+is nothing to enter. For a copy from Git, put `gateway-link.json` next to `start.bat`.
+
+The other PC looks up the gateway's current address and key in the gateway's Neon
+database, so the main PC must be on with the gateway and its tunnel running. Keep both
+files private and out of Git: anyone who has one can use your gateway.
 
 Voice needs no key either. Speech recognition uses Google's free web speech service, which
 is unofficial, so it could be limited or stop working one day; typing always works. Spoken

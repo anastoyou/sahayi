@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 from openai.types.chat import ChatCompletion
 
+from . import link
 from .errors import AgentError
 
 MODELS = ["haiku", "opus", "sonnet"]
@@ -49,7 +50,9 @@ class _Temporary(Exception):
 
 
 class GatewayClient:
-    def __init__(self, base_url: str, api_key: str) -> None:
+    def __init__(self, base_url: str = "", api_key: str = "") -> None:
+        """Without an address, the gateway is found through the shared database."""
+        self._linked = not base_url
         base_url = base_url.strip().rstrip("/").removesuffix("/v1")
         local = base_url.startswith(("http://127.0.0.1", "http://localhost"))
         self._http = httpx.AsyncClient(
@@ -67,8 +70,16 @@ class GatewayClient:
     async def close(self) -> None:
         await self._http.aclose()
 
+    async def _locate(self) -> None:
+        if self._linked:
+            address = await link.find_gateway()
+            self._http.base_url = address.url
+            self._http.headers["x-api-key"] = address.key
+
     async def list_models(self) -> list[str]:
         """Checks the address and the key without using the model."""
+        link.forget()
+        await self._locate()
         try:
             response = await self._http.get("/v1/providers")
         except httpx.TransportError as exc:
@@ -88,10 +99,12 @@ class GatewayClient:
         """`on_text` gets the readable part of the answer so far, while it is written."""
         body = self._request(model, messages, tools or [])
         for attempt in range(1, ATTEMPTS + 1):
+            await self._locate()
             try:
                 text = await self._send(body, on_text)
                 break
             except (_Temporary, httpx.TransportError) as exc:
+                link.forget()  # The gateway may have restarted at a new address
                 if attempt == ATTEMPTS:
                     if isinstance(exc, _Temporary):
                         raise AgentError(str(exc)) from exc
@@ -110,6 +123,7 @@ class GatewayClient:
             if response.status_code != 200:
                 detail = (await response.aread()).decode("utf-8", "replace")
                 error = self._refused(response.status_code, detail)
+                link.forget()  # The key may have changed
                 if response.status_code in RETRY_STATUSES:
                     raise _Temporary(str(error))
                 raise error
@@ -261,6 +275,11 @@ class GatewayClient:
     # Errors
 
     def _unreachable(self) -> AgentError:
+        if self._linked:
+            return AgentError(
+                "The AI gateway on the main PC is not answering. Check that the main PC "
+                "is on and its gateway is running, then try again."
+            )
         return AgentError(
             f"The AI gateway at {self._http.base_url} is not answering. Start it with "
             "“python run.py” in the ai-gateway folder, then try again."

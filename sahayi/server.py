@@ -25,6 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .core.agent import Agent
 from .core.config import Settings, data_dir, delete_api_key, get_api_key, set_api_key
+from .core import link
 from .core.memory import MemoryStore
 from .core.permissions import ApprovalRequest, PermissionGate
 from .core.providers import PROVIDERS, AgentError, list_models
@@ -298,7 +299,8 @@ class Service:
                     "label": item.label,
                     "default_model": item.default_model,
                     "needs_key": item.needs_key,
-                    "has_key": bool(get_api_key(name)),
+                    "has_key": bool(get_api_key(name))
+                    or (name == "gateway" and link.in_use()),
                 }
                 for name, item in PROVIDERS.items()
                 if name in ("gateway", self.settings.provider)

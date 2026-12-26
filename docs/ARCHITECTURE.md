@@ -19,6 +19,8 @@ Tools (sahayi/tools/*.py) and user plugins
 | `core/agent.py` | Model and tool loop, history trimming, stopping |
 | `core/providers.py` | AI services and readable error messages |
 | `core/gateway.py` | Personal AI gateway: tool calls carried as tagged text |
+| `core/link.py` | Finds the gateway from another PC through its Neon database |
+| `share.py` | Prepares the files for other PCs |
 | `core/registry.py` | Tool schemas, validation, time limits, plugins |
 | `core/permissions.py` | Risk levels and approval rules |
 | `core/memory.py` | Facts and chats in SQLite |
