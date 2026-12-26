@@ -4,6 +4,7 @@ import wave
 
 import numpy as np
 
+from sahayi.core import voice
 from sahayi.core.config import Settings
 from sahayi.core.voice import SAMPLE_RATE, Recorder, choose_voice, speakable, synthesize
 
@@ -37,3 +38,18 @@ def test_speaks_both_languages():
     """Uses the online voice service, so this test needs internet access."""
     for text in ("Hello, I am ready.", "നമസ്കാരം, Notepad തുറന്നു."):
         assert len(asyncio.run(synthesize(text, Settings()))) > 1000
+
+
+def hear(monkeypatch, heard, language="auto"):
+    monkeypatch.setattr(voice, "_recognise", lambda _, name: heard.get(name, []))
+    return asyncio.run(voice.transcribe(b"", Settings(speech_language=language)))
+
+
+def test_fuller_transcript_is_shown_and_the_model_sees_all(monkeypatch):
+    assert hear(monkeypatch, {}) == ("", "")
+    both = {"ml-IN": ["എന്റെ കമ്പ്യൂട്ടറിൽ എത്ര സ്ഥലം"], "en-IN": ["Hindi computer"]}
+    text, note = hear(monkeypatch, both)
+    assert text == both["ml-IN"][0]
+    assert "Hindi computer" in note
+    text, note = hear(monkeypatch, both, "en-IN")
+    assert text == "Hindi computer" and both["ml-IN"][0] not in note

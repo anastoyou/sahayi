@@ -48,33 +48,30 @@
 
       <h3>AI service</h3>
       <label>Service <select name="provider"></select></label>
-      <label id="base-url-row">Service address
-        <input name="base_url" type="url" placeholder="http://localhost:11434/v1/">
-      </label>
       <label>Model
         <input name="model" list="models" autocomplete="off">
         <datalist id="models"></datalist>
       </label>
-      <label>Speech recognition
-        <select name="speech_provider">
-          <option value="gemini">Google Gemini</option>
-          <option value="openai">OpenAI</option>
-        </select>
-      </label>
-      <div id="keys"></div>
+      <details>
+        <summary>Connection (already set up on this PC)</summary>
+        <label id="base-url-row">Service address
+          <input name="base_url" type="url" placeholder="Leave empty for the usual address">
+        </label>
+        <div id="keys"></div>
+      </details>
       <button type="button" id="test-connection">Save and test connection</button>
       <p id="test-result" role="status"></p>
       <p class="privacy">
-        <strong>Privacy:</strong> your messages, voice recordings, screenshots and the
-        content of files the assistant reads are sent to the AI service you choose. On
-        Gemini's free tier, Google may use this data to improve its products and human
-        reviewers may read it. Do not use the free tier for confidential work. Replies
-        read aloud are sent to Microsoft's online voice service.
+        <strong>Privacy:</strong> your messages, screenshots and the content of files
+        the assistant reads go through your AI gateway to Claude. Voice recordings are
+        sent to Google's free speech service, and replies read aloud to Microsoft's
+        online voice service. Neither needs a key.
       </p>
 
       <h3>Permissions</h3>
       <label>Ask before
         <select name="permission_mode">
+          <option value="allow_all">Never: full control</option>
           <option value="ask_sensitive">Risky actions</option>
           <option value="ask_changes">Every change</option>
         </select>
@@ -84,6 +81,13 @@
       </label>
 
       <h3>Voice</h3>
+      <label>I speak
+        <select name="speech_language">
+          <option value="auto">Malayalam and English</option>
+          <option value="ml-IN">Malayalam only (faster)</option>
+          <option value="en-IN">English only (faster)</option>
+        </select>
+      </label>
       <label class="switch">
         <input type="checkbox" name="speak_replies"> Read replies aloud
       </label>

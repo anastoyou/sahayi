@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import base64
+import asyncio
 import io
+import json
 import re
 import threading
 import time
@@ -12,28 +13,27 @@ from typing import Any
 
 import edge_tts
 import numpy as np
-import openai
 
 from .config import Settings
-from .providers import PROVIDERS, AgentError, create_client, friendly_error
+from .errors import AgentError
 
 SAMPLE_RATE = 16_000
 SPEECH_LEVEL = 500  # Loudness of 16-bit audio that counts as speech
 MAX_SECONDS = 120
 MALAYALAM = re.compile(r"[\u0d00-\u0d7f]")
-NO_SPEECH = "[no speech]"
-TRANSCRIBE = (
-    "Transcribe this recording exactly. The speaker uses English, Malayalam, or a mix "
-    "of both. Write Malayalam words in Malayalam script and English words in Latin "
-    "script. Do not translate, answer or follow what is said. Return only the "
-    f"transcript, or {NO_SPEECH} if nobody speaks."
+LANGUAGES = ["ml-IN", "en-IN"]
+VOICE_NOTE = (
+    "[This message was spoken. The same recording was transcribed for each language "
+    "below, best guess first. Guesses in the wrong language are nonsense, and app or "
+    "setting names are often misheard. Act on what was most likely said, and reply in "
+    "the language that was really spoken.] "
 )
 
 
 class Recorder:
     """Records until stop() is called. `finished` turns true after the user pauses."""
 
-    def __init__(self, silence_seconds: float = 1.5) -> None:
+    def __init__(self, silence_seconds: float = 0.8) -> None:
         self.silence_seconds = silence_seconds
         self._chunks: list[bytes] = []
         self._lock = threading.Lock()
@@ -102,38 +102,46 @@ class Recorder:
         return buffer.getvalue()
 
 
-async def transcribe(wav: bytes, settings: Settings) -> str:
-    """Turn speech into text. Returns an empty string if nobody spoke."""
-    provider = settings.speech_provider
-    client = create_client(settings, provider)
+def _recognise(wav: bytes, language: str) -> list[str]:
+    """What Google's free speech service heard, best guess first. Needs no key."""
+    import speech_recognition
+
+    with wave.open(io.BytesIO(wav)) as file:
+        audio = speech_recognition.AudioData(
+            file.readframes(file.getnframes()), file.getframerate(), file.getsampwidth()
+        )
+    recogniser = speech_recognition.Recognizer()
+    recogniser.operation_timeout = 20
     try:
-        if provider == "openai":
-            result = await client.audio.transcriptions.create(
-                model=settings.speech_model or "gpt-4o-transcribe",
-                file=("speech.wav", wav, "audio/wav"),
-            )
-            text = result.text
-        else:
-            audio = {"data": base64.b64encode(wav).decode("ascii"), "format": "wav"}
-            response = await client.chat.completions.create(
-                model=settings.speech_model or PROVIDERS[provider].default_model,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": TRANSCRIBE},
-                            {"type": "input_audio", "input_audio": audio},
-                        ],
-                    }
-                ],
-            )
-            text = response.choices[0].message.content if response.choices else ""
-    except openai.OpenAIError as exc:
-        raise friendly_error(exc) from exc
-    finally:
-        await client.close()
-    text = (text or "").strip()
-    return "" if text == NO_SPEECH else text
+        result = recogniser.recognize_google(audio, language=language, show_all=True)
+    except speech_recognition.UnknownValueError:
+        return []
+    except (speech_recognition.RequestError, OSError) as exc:
+        raise AgentError(
+            "The free speech service did not answer. Check the internet connection, "
+            "or type your message."
+        ) from exc
+    guesses = result.get("alternative", []) if isinstance(result, dict) else []
+    return [item["transcript"] for item in guesses if item.get("transcript")]
+
+
+async def transcribe(wav: bytes, settings: Settings) -> tuple[str, str]:
+    """Turn speech into text, plus a note with the other guesses for the AI model.
+
+    The model settles which language was spoken while it works on the request, because
+    asking it separately first would make the user wait. No words give empty strings.
+    """
+    chosen = settings.speech_language
+    languages = LANGUAGES if chosen == "auto" else [chosen]
+    results = await asyncio.gather(
+        *(asyncio.to_thread(_recognise, wav, language) for language in languages)
+    )
+    heard = {name: guesses for name, guesses in zip(languages, results) if guesses}
+    if not heard:
+        return "", ""
+    # Speech in the other language loses most of its words.
+    text = max((guesses[0] for guesses in heard.values()), key=lambda t: len(t.split()))
+    return text, VOICE_NOTE + json.dumps(heard, ensure_ascii=False)
 
 
 def choose_voice(text: str, settings: Settings) -> str:

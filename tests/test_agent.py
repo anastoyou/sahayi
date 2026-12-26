@@ -104,7 +104,9 @@ def agent(service, tmp_path, monkeypatch):
     registry = ToolRegistry()
     for function in (add, picture, broken, erase, slow):
         registry.add(function)
-    settings = Settings(base_url=f"http://127.0.0.1:{service.server_port}/v1/")
+    settings = Settings(
+        provider="gemini", base_url=f"http://127.0.0.1:{service.server_port}/v1/"
+    )
     yield Agent(registry, MemoryStore(tmp_path / "memory.db"), settings)
     registry.close()
 

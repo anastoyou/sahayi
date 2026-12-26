@@ -1,4 +1,4 @@
-"""Connections to AI services that speak the OpenAI chat protocol."""
+"""Connections to AI services: the personal gateway, or any OpenAI-style service."""
 
 from __future__ import annotations
 
@@ -8,10 +8,8 @@ from typing import Any
 import openai
 
 from .config import Settings, get_api_key
-
-
-class AgentError(Exception):
-    """A problem to show to the user in plain words."""
+from .errors import AgentError
+from .gateway import GatewayClient
 
 
 @dataclass(frozen=True)
@@ -23,6 +21,7 @@ class Provider:
 
 
 PROVIDERS = {
+    "gateway": Provider("My AI gateway (Claude)", "http://127.0.0.1:8787", "opus"),
     "gemini": Provider(
         "Google Gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -35,7 +34,9 @@ PROVIDERS = {
 }
 
 
-def create_client(settings: Settings, provider: str | None = None) -> openai.AsyncOpenAI:
+def create_client(
+    settings: Settings, provider: str | None = None
+) -> openai.AsyncOpenAI | GatewayClient:
     name = provider or settings.provider
     details = PROVIDERS[name]
     # A custom address belongs to the main provider only.
@@ -46,6 +47,8 @@ def create_client(settings: Settings, provider: str | None = None) -> openai.Asy
     key = get_api_key(name)
     if details.needs_key and not key:
         raise AgentError(f"Add your {details.label} API key in Settings first.")
+    if name == "gateway":
+        return GatewayClient(base_url, key)
     return openai.AsyncOpenAI(
         api_key=key or "not-needed", base_url=base_url, timeout=120, max_retries=3
     )
@@ -62,6 +65,8 @@ async def list_models(settings: Settings) -> list[str]:
     """Models this key can use. Also serves as a connection test."""
     client = create_client(settings)
     try:
+        if isinstance(client, GatewayClient):
+            return await client.list_models()
         page = await client.models.list()
         return sorted(item.id.removeprefix("models/") for item in page.data)
     except openai.OpenAIError as exc:

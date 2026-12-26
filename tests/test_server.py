@@ -28,6 +28,7 @@ def server(tmp_path, monkeypatch):
     Settings(
         provider="custom",
         model="stand-in",
+        permission_mode="ask_sensitive",
         base_url=f"http://127.0.0.1:{ai.server_port}/v1/",
     ).save()
     result = LocalServer(Service())

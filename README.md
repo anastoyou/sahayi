@@ -2,22 +2,24 @@
 
 A Windows assistant you can talk to or type to in English, Malayalam, or a mix of both.
 It opens apps, controls windows, manages files, browses the web, changes settings and
-carries out tasks with several steps, asking before risky actions.
+carries out tasks with several steps. It acts without asking; to get approval cards
+first, change **Ask before** in Settings.
 
 ## Start
 
 You need Windows 10 or 11, Python 3.12, Microsoft Edge and an internet connection.
 
 1. Double-click `start.bat`. The first start installs what the app needs.
-2. Open **Settings**, choose an AI service and paste your API key.
-   Gemini keys come from <https://aistudio.google.com/>.
-3. Press **Save and test connection**, then save.
+2. Type a message. Sahayi uses your personal AI gateway at `http://127.0.0.1:8787`, with
+   `GATEWAY_FIXED_API_KEY` from `%USERPROFILE%\ai-gateway\.env`, so there is no key to
+   enter. The gateway must be running (`python run.py` in `ai-gateway`).
 
-For services other than Gemini, also enter a model name. The model must support tool
-calling, and image input if it should understand screenshots.
+The gateway model is `opus`; choose `sonnet` or `haiku` in **Settings** for faster
+replies. On another PC, enter the gateway's address and key there.
 
-Speech recognition uses Gemini or OpenAI, chosen separately in Settings, and needs a
-key for that service. Spoken replies use Microsoft's online voices and need no key.
+Voice needs no key either. Speech recognition uses Google's free web speech service, which
+is unofficial, so it could be limited or stop working one day; typing always works. Spoken
+replies use Microsoft's online voices.
 
 ## Use
 
@@ -26,7 +28,7 @@ key for that service. Spoken replies use Microsoft's online voices and need no k
 | Speak | Press the microphone. It stops listening after you pause. |
 | Keep talking | Turn on **Hands-free** to listen again after each reply. |
 | Stop at once | Press **Stop**, or **Ctrl+Alt+Q** from anywhere. |
-| Allow an action | Read the card, then choose **Allow once** or **Don't allow**. |
+| Allow an action (if asking is on) | Read the card, then choose **Allow once** or **Don't allow**. |
 
 Things to try:
 
@@ -36,10 +38,9 @@ Things to try:
 
 ## Privacy
 
-Messages, recordings, screenshots and the content of files the assistant reads go to
-the AI service you choose. On Gemini's free tier, Google may use this data to improve
-its products, and human reviewers may read it. Do not use that tier for confidential
-work. See [docs/SECURITY.md](docs/SECURITY.md).
+Messages, screenshots and the content of files the assistant reads go through your gateway
+to Claude. Voice recordings go to Google's free speech service, and replies read aloud to
+Microsoft. See [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Limits
 

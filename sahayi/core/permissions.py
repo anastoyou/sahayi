@@ -32,13 +32,15 @@ async def deny_all(_: ApprovalRequest) -> bool:
 
 @dataclass
 class PermissionGate:
-    """Sensitive calls always ask. In "ask_changes" mode, every change asks."""
+    """Asks before sensitive calls, before every change, or ("allow_all") never."""
 
     approver: Approver = deny_all
     mode: str = "ask_sensitive"
     history: list[tuple[ApprovalRequest, bool]] = field(default_factory=list)
 
     def needs_approval(self, risk: Risk) -> bool:
+        if self.mode == "allow_all":
+            return False
         threshold = Risk.CHANGE if self.mode == "ask_changes" else Risk.SENSITIVE
         return risk >= threshold
 

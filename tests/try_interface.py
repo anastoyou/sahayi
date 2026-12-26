@@ -66,6 +66,7 @@ def main():
             model="stand-in",
             base_url=f"http://127.0.0.1:{ai.server_port}/v1/",
             speak_replies=False,
+            permission_mode="ask_sensitive",
         ).save()
         server = LocalServer(Service())
         server.start()

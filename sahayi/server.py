@@ -199,7 +199,7 @@ class Service:
     def has_conversation(self, conversation: int) -> bool:
         return any(row["id"] == conversation for row in self.store.conversations())
 
-    def start_chat(self, text: str, conversation: int | None) -> int:
+    def start_chat(self, text: str, conversation: int | None, note: str = "") -> int:
         text = text.strip()
         if not text:
             raise AgentError("The message is empty.")
@@ -208,17 +208,17 @@ class Service:
         if conversation is None or not self.has_conversation(conversation):
             conversation = self.store.new_conversation(text)
         self.busy = True
-        self._start(self._chat(conversation, text))
+        self._start(self._chat(conversation, text, note))
         return conversation
 
-    async def _chat(self, conversation: int, text: str) -> None:
+    async def _chat(self, conversation: int, text: str, note: str) -> None:
         async def emit(event: dict[str, Any]) -> None:
             await self.broadcast({**event, "conversation": conversation})
 
         try:
             await emit({"type": "user", "text": text})
             gate = PermissionGate(self.ask, self.settings.permission_mode)
-            await self.agent.run(conversation, text, gate, emit)
+            await self.agent.run(conversation, text, gate, emit, note)
         except AgentError as exc:
             await emit({"type": "error", "text": str(exc)})
         except Exception:
@@ -259,7 +259,7 @@ class Service:
         await self.broadcast({"type": "recording", "state": state})
 
     async def _listen(self, recorder: Recorder, conversation: int | None) -> None:
-        text = ""
+        text = note = ""
         try:
             await self._set_recording("listening")
             while not self._record_action and not recorder.finished:
@@ -268,7 +268,7 @@ class Service:
             wanted = recorder.heard_speech or self._record_action == "stop"
             if self._record_action != "cancel" and wanted:
                 await self._set_recording("transcribing")
-                text = await transcribe(wav, self.settings)
+                text, note = await transcribe(wav, self.settings)
                 if self._record_action == "cancel":
                     text = ""
                 elif not text:
@@ -284,7 +284,7 @@ class Service:
             await self._set_recording("off")
         if text:
             try:
-                self.start_chat(text, conversation)
+                self.start_chat(text, conversation, note)
             except AgentError as exc:
                 await self.broadcast({"type": "notice", "text": str(exc)})
 
@@ -301,6 +301,7 @@ class Service:
                     "has_key": bool(get_api_key(name)),
                 }
                 for name, item in PROVIDERS.items()
+                if name in ("gateway", self.settings.provider)
             },
             "conversations": self.store.conversations(),
             "tools": len(self.registry.names),

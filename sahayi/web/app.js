@@ -217,19 +217,43 @@ function stopSpeaking() {
   }
 }
 
+// The first sentence is spoken at once, while the next part is being prepared.
+function speechParts(text) {
+  const parts = [];
+  for (const sentence of text.replace(/```[^]*?(```|$)/g, ' ').split(/(?<=[.!?])\s+|\n+/)) {
+    if (!sentence.trim()) continue;
+    if (parts.length > 1 && parts.at(-1).length + sentence.length < 250) parts[parts.length - 1] += ' ' + sentence;
+    else parts.push(sentence);
+  }
+  return parts;
+}
+
 async function speak(text) {
   stopSpeaking();
   const number = speechNumber;
-  const blob = await (await api('POST', 'speak', {text})).blob();
-  if (number !== speechNumber || !blob.size) return;
-  audio = new Audio(URL.createObjectURL(blob));
-  const player = audio;
-  await new Promise((resolve, reject) => {
-    player.onended = resolve;
-    player.onpause = resolve;
-    player.onerror = () => reject(new Error('The reply could not be played.'));
-    player.play().catch(reject);
-  });
+  const parts = speechParts(text);
+  const load = part => {
+    const loading = part && api('POST', 'speak', {text: part}).then(response => response.blob());
+    loading?.catch(() => {});  // Reported when its turn comes
+    return loading;
+  };
+  let next = load(parts[0]);
+  for (let index = 0; index < parts.length; index++) {
+    const blob = await next;
+    if (number !== speechNumber) return;
+    next = load(parts[index + 1]);
+    if (!blob.size) continue;
+    if (audio) URL.revokeObjectURL(audio.src);
+    audio = new Audio(URL.createObjectURL(blob));
+    const player = audio;
+    await new Promise((resolve, reject) => {
+      player.onended = resolve;
+      player.onpause = resolve;
+      player.onerror = () => reject(new Error('The reply could not be played.'));
+      player.play().catch(reject);
+    });
+    if (number !== speechNumber) return;
+  }
 }
 
 async function speakThenListen(text) {
@@ -301,10 +325,26 @@ const handlers = {
   idle() { busy = false; },
 };
 
+// The answer while it is still being written.
+function showPartial(text) {
+  let message = document.querySelector('.message.partial');
+  if (!text) { message?.remove(); return; }
+  const box = $('messages');
+  const nearEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 150;
+  if (!message) {
+    message = make('div', 'message partial');
+    append(message);
+  }
+  message.replaceChildren();
+  addFormatted(message, text);
+  if (nearEnd) box.scrollTop = box.scrollHeight;
+}
+
 let lastReply = '';
 function receive(event) {
   handlers[event.type]?.(event);
   if (event.conversation !== undefined && event.conversation === conversation) {
+    showPartial(event.type === 'partial' ? event.text : '');
     if (['user', 'progress', 'reply', 'error'].includes(event.type)) show(event);
     if (event.type === 'tool_start') addStep(event);
     if (event.type === 'tool_end') {
@@ -342,11 +382,9 @@ const form = $('settings-form');
 
 function renderProviderFields() {
   const provider = form.provider.value;
-  $('base-url-row').hidden = !['ollama', 'custom'].includes(provider);
+  $('base-url-row').hidden = !['gateway', 'ollama', 'custom'].includes(provider);
   form.model.placeholder = state.providers[provider].default_model || 'Enter a model name';
-  const names = new Set([provider, form.speech_provider.value]);
-  names.delete('ollama');
-  $('keys').replaceChildren(...[...names].map(name => {
+  $('keys').replaceChildren(...[provider].map(name => {
     const details = state.providers[name];
     const row = make('div', 'key');
     const label = make('label', '', `${details.label} API key`);
@@ -440,7 +478,6 @@ form.provider.onchange = () => {
   $('models').replaceChildren();
   renderProviderFields();
 };
-form.speech_provider.onchange = renderProviderFields;
 form.onsubmit = event => {
   event.preventDefault();
   settingsAttempt(async () => { if (await saveSettings()) $('settings').close(); })();

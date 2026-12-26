@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -13,6 +14,7 @@ log = logging.getLogger(__name__)
 
 CREDENTIAL_PREFIX = "Sahayi/"
 ERROR_NOT_FOUND = 1168
+GATEWAY_ENV = Path.home() / "ai-gateway" / ".env"
 
 
 def data_dir() -> Path:
@@ -29,13 +31,14 @@ def data_dir() -> Path:
 class Settings(BaseModel):
     model_config = ConfigDict(extra="ignore", validate_assignment=True)
 
-    provider: Literal["gemini", "openai", "anthropic", "ollama", "custom"] = "gemini"
+    provider: Literal[
+        "gateway", "gemini", "openai", "anthropic", "ollama", "custom"
+    ] = "gateway"
     model: str = ""
     base_url: str = ""
-    permission_mode: Literal["ask_sensitive", "ask_changes"] = "ask_sensitive"
+    permission_mode: Literal["allow_all", "ask_sensitive", "ask_changes"] = "allow_all"
     max_steps: int = Field(default=60, ge=1, le=1000)
-    speech_provider: Literal["gemini", "openai"] = "gemini"
-    speech_model: str = ""
+    speech_language: Literal["auto", "ml-IN", "en-IN"] = "auto"
     speak_replies: bool = True
     voice_english: str = "en-US-AriaNeural"
     voice_malayalam: str = "ml-IN-SobhanaNeural"
@@ -74,6 +77,16 @@ def set_api_key(provider: str, key: str) -> None:
     )
 
 
+def _gateway_key() -> str | None:
+    """The key of the AI gateway on this PC, read from the gateway's own settings."""
+    try:
+        text = GATEWAY_ENV.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return None
+    found = re.search(r"^[ \t]*GATEWAY_FIXED_API_KEY[ \t]*=[ \t]*(\S+)", text, re.MULTILINE)
+    return found[1].strip("\"'") or None if found else None
+
+
 def get_api_key(provider: str) -> str | None:
     import pywintypes
     import win32cred
@@ -84,7 +97,8 @@ def get_api_key(provider: str) -> str | None:
         )
     except pywintypes.error as exc:
         if exc.winerror == ERROR_NOT_FOUND:
-            return os.environ.get(f"{provider.upper()}_API_KEY")
+            key = os.environ.get(f"{provider.upper()}_API_KEY")
+            return key or (_gateway_key() if provider == "gateway" else None)
         raise
     return credential["CredentialBlob"].decode("utf-16-le")
 

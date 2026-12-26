@@ -72,6 +72,11 @@ def test_ask_changes_mode():
     assert PermissionGate(mode="ask_changes").needs_approval(Risk.CHANGE)
 
 
+def test_full_control_never_asks(registry):
+    gate = PermissionGate(mode="allow_all")
+    assert run(registry, "erase", gate=gate).content == "erased"
+
+
 def test_recovers_after_timeout(registry):
     assert not run(registry, "hang").ok
     assert run(registry, "add", {"a": 1}).ok

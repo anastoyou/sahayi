@@ -18,6 +18,7 @@ Tools (sahayi/tools/*.py) and user plugins
 | `sahayi/server.py` | Local API, live events, approvals, voice sessions |
 | `core/agent.py` | Model and tool loop, history trimming, stopping |
 | `core/providers.py` | AI services and readable error messages |
+| `core/gateway.py` | Personal AI gateway: tool calls carried as tagged text |
 | `core/registry.py` | Tool schemas, validation, time limits, plugins |
 | `core/permissions.py` | Risk levels and approval rules |
 | `core/memory.py` | Facts and chats in SQLite |

@@ -11,18 +11,21 @@ send2trash
 
 # Screen capture
 pillow
+mss
 
 # Browser automation
 playwright
 
 # AI providers (OpenAI-compatible protocol)
 openai
+httpx
 pydantic>=2
 
 # Voice
 sounddevice
 numpy
 edge-tts
+SpeechRecognition
 
 # Interface
 fastapi
