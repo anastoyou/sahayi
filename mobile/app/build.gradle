@@ -1,0 +1,30 @@
+plugins {
+    id "com.android.application" version "8.8.2"
+}
+
+android {
+    namespace "com.sahayi.phone"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.sahayi.phone"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            // For installing on your own phones, not for a store.
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+}

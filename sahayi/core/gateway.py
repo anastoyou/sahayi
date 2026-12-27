@@ -101,7 +101,7 @@ class GatewayClient:
         for attempt in range(1, ATTEMPTS + 1):
             await self._locate()
             try:
-                text = await self._send(body, on_text)
+                text, usage = await self._send(body, on_text)
                 break
             except (_Temporary, httpx.TransportError) as exc:
                 link.forget()  # The gateway may have restarted at a new address
@@ -110,14 +110,15 @@ class GatewayClient:
                         raise AgentError(str(exc)) from exc
                     raise self._unreachable() from exc
                 await asyncio.sleep(attempt)
-        return self._completion(model, text)
+        return self._completion(model, text, usage)
 
     async def _send(
         self,
         body: dict[str, Any],
         on_text: Callable[[str], Awaitable[None]] | None,
-    ) -> str:
+    ) -> tuple[str, dict[str, int]]:
         text = shown = ""
+        usage: dict[str, int] = {}
         finished = False
         async with self._http.stream("POST", "/v1/messages", json=body) as response:
             if response.status_code != 200:
@@ -131,6 +132,7 @@ class GatewayClient:
                 if not line.startswith("data:"):
                     continue
                 event = json.loads(line[5:])
+                usage |= self._usage(event)
                 if event["type"] == "content_block_delta":
                     text += event["delta"].get("text", "")
                     visible = self._visible(text)
@@ -145,7 +147,16 @@ class GatewayClient:
         if not finished:
             # Half an answer could hold half of a plan, so it is never acted on.
             raise _Temporary("The AI gateway stopped in the middle of an answer.")
-        return text
+        return text, usage
+
+    @staticmethod
+    def _usage(event: dict[str, Any]) -> dict[str, int]:
+        """Token counts, if the gateway passes them on."""
+        message = event.get("message")
+        found = event.get("usage") or (isinstance(message, dict) and message.get("usage"))
+        if not isinstance(found, dict):
+            return {}
+        return {k: v for k, v in found.items() if k.endswith("_tokens") and v}
 
     def _visible(self, text: str) -> str:
         """The words before any tag, also when a tag is only half received."""
@@ -221,7 +232,9 @@ class GatewayClient:
         source = {"type": "base64", "media_type": media_type, "data": data}
         return {"type": "image", "source": source}
 
-    def _completion(self, model: str, text: str) -> ChatCompletion:
+    def _completion(
+        self, model: str, text: str, usage: dict[str, int]
+    ) -> ChatCompletion:
         content, calls = self._parse(text)
         message: dict[str, Any] = {"role": "assistant", "content": content or None}
         if calls:
@@ -231,6 +244,13 @@ class GatewayClient:
             "message": message,
             "finish_reason": "tool_calls" if calls else "stop",
         }
+        output = usage.get("output_tokens", 0)
+        read = sum(
+            usage.get(name, 0)
+            for name in (
+                "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"
+            )
+        )
         return ChatCompletion.model_validate(
             {
                 "id": "gateway",
@@ -238,6 +258,11 @@ class GatewayClient:
                 "created": 0,
                 "model": model,
                 "choices": [choice],
+                "usage": {
+                    "prompt_tokens": read,
+                    "completion_tokens": output,
+                    "total_tokens": read + output,
+                },
             }
         )
 

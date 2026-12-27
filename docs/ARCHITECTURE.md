@@ -15,8 +15,12 @@ Tools (sahayi/tools/*.py) and user plugins
 | File | Responsibility |
 | --- | --- |
 | `sahayi/__main__.py` | App window, single instance, Ctrl+Alt+Q |
+| `sahayi/window.py` | Normal window and the small one above other apps |
 | `sahayi/server.py` | Local API, live events, approvals, voice sessions |
-| `core/agent.py` | Model and tool loop, history trimming, stopping |
+| `core/agent.py` | Model and tool loop, usage count, stopping |
+| `core/context.py` | Keeps requests small: pruning and checkpoints |
+| `core/schedule.py` | Tasks that start at a set time |
+| `core/skills.py` | Instructions the model reads only when needed |
 | `core/providers.py` | AI services and readable error messages |
 | `core/gateway.py` | Personal AI gateway: tool calls carried as tagged text |
 | `core/link.py` | Finds the gateway from another PC through its Neon database |
@@ -39,6 +43,19 @@ Ordinary tools share one worker thread because COM and browser objects belong to
 thread that created them. After a time limit, later tools get a new worker.
 Screenshots stay in working memory only while a task runs.
 
+## Keeping requests small
+
+Every step sends the chat again, so its size decides the cost.
+
+- **Pruning:** tool output older than the last three steps keeps its first and last 700
+  characters. Only the latest screenshots are sent.
+- **Checkpoint:** above 50,000 characters, older messages are replaced by a summary the model
+  writes. The user's own messages are kept word for word, up to 8,000 characters in total.
+  The saved chat is not changed. If no summary can be made, the oldest turns are left out.
+- **Waiting:** `wait_until` repeats a PowerShell check without the model. Long sleeps in
+  `run_powershell` are refused.
+- **Skills:** only names and descriptions are in every request.
+
 ## Choosing how to control an app
 
 The model is told to prefer direct tools, then UI Automation, then screenshots with
@@ -53,6 +70,7 @@ mouse clicks. Direct methods do not depend on where things appear on the screen.
 | mhammond/pywin32 | Windows, shell, services, clipboard, credentials, COM |
 | pywinauto/pywinauto | UI Automation |
 | microsoft/windows-rs | Reference only, because it is for Rust |
+| openclaw/openclaw (MIT) | Ideas for pruning, checkpoints, watchers, schedules and skills. No code was copied |
 
 The requested `rodrigocfd/win32more` address does not exist. `ynkdir/py-win32more` is
 the project published as `win32more` on PyPI.

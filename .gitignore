@@ -5,3 +5,7 @@ __pycache__/
 .pytest_cache/
 *.log
 Sahayi-for-other-PCs.zip
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
+mobile/local.properties

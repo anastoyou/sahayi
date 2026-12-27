@@ -38,9 +38,23 @@ replies use Microsoft's online voices.
 | To do this | Do this |
 | --- | --- |
 | Speak | Press the microphone. It stops listening after you pause. |
-| Keep talking | Turn on **Hands-free** to listen again after each reply. |
+| Keep talking | Turn on **Hands-free**. Sahayi becomes a small window above every other app, and listens again after each reply. |
+| Move the small window | Drag it. **Double-click** it for the full window. **Mini window** makes it small again. |
+| Change the voice | **Settings > Voice**, then **Hear this voice**. |
 | Stop at once | Press **Stop**, or **Ctrl+Alt+Q** from anywhere. |
 | Allow an action (if asking is on) | Read the card, then choose **Allow once** or **Don't allow**. |
+
+Under each answer Sahayi shows how many AI requests and tokens the task used. "About" means
+an estimate, because the AI service did not report the real number. Start a **New chat** for
+a new job: a short chat costs less.
+
+- **Waiting:** ask it to wait for a download or another change. The AI is not used until it
+  happens.
+- **Scheduled tasks:** "Remind me every day at 9 to call the bank". They run only while Sahayi
+  is open. One that is over 15 minutes late is reported as missed, not run. See or cancel them
+  in **Settings**.
+- **Skills:** after a job that worked, say "save this as a skill". Sahayi then reads those
+  steps when the same job comes again.
 
 Things to try:
 

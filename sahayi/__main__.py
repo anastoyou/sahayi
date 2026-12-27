@@ -4,43 +4,25 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import hashlib
 import logging
-import os
 import threading
 from ctypes import wintypes
 from logging.handlers import RotatingFileHandler
 
+import pywintypes
 import win32api
 import win32con
 import win32event
-import win32gui
 import winerror
 
 from .core.config import data_dir
-from .core.native import window_process_id
+from .core import native
 from .server import LocalServer, Service
+from .window import ICON, AppWindow
 
 TITLE = "Sahayi"
 log = logging.getLogger(__name__)
-
-
-def set_attention(needed: bool) -> None:
-    """Show the window above others while a question waits, without taking focus."""
-    handles: list[int] = []
-    win32gui.EnumWindows(lambda handle, _: handles.append(handle) or True, None)
-    for handle in handles:
-        if win32gui.GetWindowText(handle) != TITLE:
-            continue
-        if window_process_id(handle) != os.getpid():
-            continue
-        if needed and win32gui.IsIconic(handle):
-            win32gui.ShowWindow(handle, win32con.SW_SHOWNOACTIVATE)
-        win32gui.SetWindowPos(
-            handle,
-            win32con.HWND_TOPMOST if needed else win32con.HWND_NOTOPMOST,
-            0, 0, 0, 0,
-            win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE,
-        )
 
 
 def watch_stop_hotkey(server: LocalServer) -> None:
@@ -57,9 +39,44 @@ def watch_stop_hotkey(server: LocalServer) -> None:
             server.stop_task()
 
 
+def shared_name(kind: str) -> str:
+    """A Windows object name for this user's data folder, so copies find each other."""
+    folder = hashlib.sha256(str(data_dir()).casefold().encode()).hexdigest()[:16]
+    return f"Local\\Sahayi{kind}-{folder}"
+
+
+def signal_running_copy(kind: str) -> None:
+    try:
+        event = win32event.OpenEvent(
+            win32event.EVENT_MODIFY_STATE, False, shared_name(kind)
+        )
+    except pywintypes.error:
+        return  # It is still starting or already closing
+    win32event.SetEvent(event)
+
+
+def watch_signals(window: AppWindow) -> None:
+    """Another start shows this window, and --quit closes the app."""
+    events = [
+        win32event.CreateEvent(None, False, False, shared_name(kind))
+        for kind in ("Show", "Quit")
+    ]
+    while True:
+        which = win32event.WaitForMultipleObjects(events, False, win32event.INFINITE)
+        try:
+            if which == win32event.WAIT_OBJECT_0:
+                window.show()
+            else:
+                window.quit()
+                return
+        except Exception:
+            log.exception("The window did not respond")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="sahayi")
     parser.add_argument("--debug", action="store_true", help="show developer tools")
+    parser.add_argument("--quit", action="store_true", help="close the running app")
     options = parser.parse_args()
 
     logging.basicConfig(
@@ -78,21 +95,30 @@ def main() -> None:
     # At INFO level this logger writes connection addresses, which contain the token.
     logging.getLogger("uvicorn.error").setLevel(logging.WARNING)
 
-    lock = win32event.CreateMutex(None, False, "Local\\SahayiAssistant")
-    if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
-        win32api.MessageBox(0, "Sahayi is already running.", TITLE)
+    lock = win32event.CreateMutex(None, False, shared_name("Running"))
+    already_running = win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS
+    if already_running or options.quit:
+        signal_running_copy("Quit" if options.quit else "Show")
         return
 
     import webview
 
-    server = LocalServer(Service(set_attention))
+    window = AppWindow()
+    native.step_aside = window.step_aside
+    server = LocalServer(Service(window), phone=True)
+    window.send = server.send
     server.start()
     threading.Thread(target=watch_stop_hotkey, args=(server,), daemon=True).start()
     try:
-        webview.create_window(
-            TITLE, server.url, width=1080, height=760, min_size=(420, 520)
+        window.attach(
+            webview.create_window(
+                TITLE, server.url, width=1080, height=760, min_size=(420, 520)
+            )
         )
-        webview.start(debug=options.debug)
+        window.window.events.shown += lambda: threading.Thread(
+            target=watch_signals, args=(window,), daemon=True
+        ).start()
+        webview.start(debug=options.debug, icon=str(ICON))
     finally:
         server.close()
         win32api.CloseHandle(lock)

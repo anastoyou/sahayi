@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import re
 import threading
 import time
@@ -17,16 +18,33 @@ import numpy as np
 from .config import Settings
 from .errors import AgentError
 
+log = logging.getLogger(__name__)
+
 SAMPLE_RATE = 16_000
 SPEECH_LEVEL = 500  # Loudness of 16-bit audio that counts as speech
 MAX_SECONDS = 120
 MALAYALAM = re.compile(r"[\u0d00-\u0d7f]")
 LANGUAGES = ["ml-IN", "en-IN"]
+# Voices that hold a conversation in both languages, then the older Malayalam-only ones,
+# which mispronounce English words inside a Malayalam sentence.
+VOICES = {
+    "en-US-AvaMultilingualNeural": "Ava (woman)",
+    "en-US-EmmaMultilingualNeural": "Emma (woman)",
+    "en-US-AndrewMultilingualNeural": "Andrew (man)",
+    "en-US-BrianMultilingualNeural": "Brian (man)",
+    "ml-IN-SobhanaNeural": "Sobhana (woman, Malayalam only)",
+    "ml-IN-MidhunNeural": "Midhun (man, Malayalam only)",
+}
+BACKUP_ENGLISH = "en-US-AriaNeural"
+BACKUP_MALAYALAM = "ml-IN-SobhanaNeural"
+EMOJI = re.compile("[\u2190-\u2bff\ufe0f\U0001f000-\U0001faff]+")
+WINDOWS_PATH = re.compile(r"\b[A-Za-z]:\\(?:[^\\\s`\"']+\\)*([^\\\s`\"']+)")
 VOICE_NOTE = (
     "[This message was spoken. The same recording was transcribed for each language "
     "below, best guess first. Guesses in the wrong language are nonsense, and app or "
     "setting names are often misheard. Act on what was most likely said, and reply in "
-    "the language that was really spoken.] "
+    "the language that was really spoken. Your answer will be heard, not read, so use one "
+    "or two short sentences and no lists, unless more was asked for.] "
 )
 
 
@@ -144,9 +162,13 @@ async def transcribe(wav: bytes, settings: Settings) -> tuple[str, str]:
     return text, VOICE_NOTE + json.dumps(heard, ensure_ascii=False)
 
 
-def choose_voice(text: str, settings: Settings) -> str:
-    """The Malayalam voice also reads English words inside a Malayalam sentence."""
-    return settings.voice_malayalam if MALAYALAM.search(text) else settings.voice_english
+def choose_voices(text: str, settings: Settings) -> list[str]:
+    """The voices to try in turn. The online service sometimes refuses one."""
+    is_malayalam = bool(MALAYALAM.search(text))
+    backup = BACKUP_MALAYALAM if is_malayalam else BACKUP_ENGLISH
+    if settings.voice.startswith("ml-") and not is_malayalam:
+        return [backup]
+    return [settings.voice, settings.voice, backup]
 
 
 def speakable(text: str) -> str:
@@ -154,6 +176,8 @@ def speakable(text: str) -> str:
     text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"https?://\S+", " ", text)
+    text = WINDOWS_PATH.sub(r"\1", text)  # Only the name at the end of a path
+    text = EMOJI.sub(" ", text)
     text = re.sub(r"^\s*(?:#+|[-*+])\s+", "", text, flags=re.MULTILINE)
     return re.sub(r"[*`|]+", "", text).strip()
 
@@ -163,12 +187,15 @@ async def synthesize(text: str, settings: Settings) -> bytes:
     text = speakable(text)
     if not text:
         return b""
-    audio = bytearray()
-    try:
-        speech = edge_tts.Communicate(text, choose_voice(text, settings))
-        async for chunk in speech.stream():
-            if chunk["type"] == "audio":
-                audio += chunk["data"]
-    except Exception as exc:
-        raise AgentError(f"The voice service is not available: {exc}") from exc
-    return bytes(audio)
+    problem: Exception | None = None
+    for voice in choose_voices(text, settings):
+        audio = bytearray()
+        try:
+            async for chunk in edge_tts.Communicate(text, voice).stream():
+                if chunk["type"] == "audio":
+                    audio += chunk["data"]
+            return bytes(audio)
+        except Exception as exc:
+            log.warning("The voice %s did not answer: %s", voice, exc)
+            problem = exc
+    raise AgentError(f"The voice service is not available: {problem}") from problem

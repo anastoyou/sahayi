@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sahayi</title>
   <link rel="stylesheet" href="/web/app.css">
+  <script src="/web/common.js" defer></script>
   <script src="/web/app.js" defer></script>
 </head>
 <body>
@@ -12,6 +13,7 @@
     <div class="brand"><span class="mark" lang="ml">സ</span> Sahayi</div>
     <button id="new-chat" class="wide">New chat</button>
     <nav id="chats" aria-label="Chats"></nav>
+    <button id="open-phone" class="wide" hidden>Connect phone</button>
     <button id="open-settings" class="wide quiet">Settings</button>
   </aside>
 
@@ -19,7 +21,8 @@
     <header>
       <button id="menu" class="quiet" aria-label="Show chats">☰</button>
       <span id="status" role="status">Ready</span>
-      <label class="switch" title="Listen again after each spoken reply">
+      <button id="to-flyout" class="quiet" title="Small window above other apps" hidden>Mini window</button>
+      <label class="switch" title="Keep talking in a small window above other apps">
         <input type="checkbox" id="hands-free"> Hands-free
       </label>
     </header>
@@ -41,6 +44,25 @@
       <button type="button" id="stop" class="danger" title="Ctrl+Alt+Q" hidden>Stop</button>
     </form>
   </main>
+
+  <section id="flyout" title="Double-click for the full window" hidden>
+    <span id="orb" aria-hidden="true"></span>
+    <div id="flyout-words">
+      <strong id="flyout-status"></strong>
+      <span id="flyout-text"></span>
+    </div>
+    <button type="button" id="flyout-mic" class="round" aria-label="Speak">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm6-3a6 6 0 0 1-12 0M12 18v3"/></svg>
+    </button>
+    <button type="button" id="flyout-stop" class="round danger" aria-label="Stop" title="Stop" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg>
+    </button>
+  </section>
+
+  <dialog id="phone">
+    <div id="phone-details" class="phone-card"></div>
+    <div class="actions"><button type="button" id="close-phone">Close</button></div>
+  </dialog>
 
   <dialog id="settings">
     <form id="settings-form">
@@ -80,6 +102,11 @@
         <input name="max_steps" type="number" min="1" max="1000" required>
       </label>
 
+      <h3>Phone</h3>
+      <label class="switch">
+        <input type="checkbox" name="phone_access"> Let my phone control this PC
+      </label>
+
       <h3>Voice</h3>
       <label>I speak
         <select name="speech_language">
@@ -91,22 +118,14 @@
       <label class="switch">
         <input type="checkbox" name="speak_replies"> Read replies aloud
       </label>
-      <label>English voice
-        <select name="voice_english">
-          <option value="en-US-AriaNeural">Aria (US)</option>
-          <option value="en-IN-NeerjaNeural">Neerja (India)</option>
-          <option value="en-IN-PrabhatNeural">Prabhat (India)</option>
-        </select>
-      </label>
-      <label>Malayalam voice
-        <select name="voice_malayalam">
-          <option value="ml-IN-SobhanaNeural">Sobhana</option>
-          <option value="ml-IN-MidhunNeural">Midhun</option>
-        </select>
-      </label>
+      <label>Voice <select name="voice"></select></label>
+      <button type="button" id="try-voice">Hear this voice</button>
+
+      <h3>Scheduled tasks</h3>
+      <ul id="schedules" class="saved"></ul>
 
       <h3>What Sahayi remembers</h3>
-      <ul id="memories"></ul>
+      <ul id="memories" class="saved"></ul>
       <p id="plugin-errors"></p>
 
       <div class="actions">

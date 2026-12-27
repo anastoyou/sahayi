@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     conversation INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS checkpoints (
+    conversation INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+    summary TEXT NOT NULL, covered INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation, id);
 """
 
@@ -112,6 +115,22 @@ class MemoryStore:
                 (conversation,),
             )
             return [json.loads(row["data"]) for row in rows]
+
+    def checkpoint(self, conversation: int) -> tuple[str, int]:
+        """The summary of the oldest messages, and how many messages it covers."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT summary, covered FROM checkpoints WHERE conversation = ?",
+                (conversation,),
+            ).fetchone()
+        return (row["summary"], row["covered"]) if row else ("", 0)
+
+    def save_checkpoint(self, conversation: int, summary: str, covered: int) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO checkpoints VALUES (?, ?, ?)",
+                (conversation, summary, covered),
+            )
 
     def delete_conversation(self, conversation: int) -> None:
         with self._connect() as db:

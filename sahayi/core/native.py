@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import time
+from collections.abc import Callable
 
 import pywintypes
 import win32api
@@ -21,6 +22,9 @@ from win32more.Windows.Win32.UI.Input.KeyboardAndMouse import (
 )
 
 from .registry import ToolError
+
+# Moves the app's own flyout away from a point. Set by the desktop app.
+step_aside: Callable[[int, int], None] = lambda x, y: None
 
 PER_MONITOR_AWARE_V2 = -4
 TERMINAL_CLASSES = {
@@ -68,6 +72,7 @@ def require_other_window(handle: int) -> int:
 
 
 def require_other_window_at(x: int, y: int) -> None:
+    step_aside(x, y)
     handle = win32gui.WindowFromPoint((x, y))
     if handle:
         require_other_window(win32gui.GetAncestor(handle, win32con.GA_ROOT) or handle)

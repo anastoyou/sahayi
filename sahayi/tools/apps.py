@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Annotated, Any
@@ -15,6 +16,8 @@ from pydantic import Field
 from sahayi.core.permissions import Risk
 from sahayi.core.registry import ToolError, tool
 
+MAX_SLEEP = 20
+LONG_SLEEP = re.compile(r"\b(?:Start-Sleep|sleep)\s+(?:-s\w*\s+)?(\d+)", re.IGNORECASE)
 DOCUMENT_TYPES = set(
     ".txt .md .pdf .csv .json .log .doc .docx .xls .xlsx .ppt .pptx .odt .ods "
     ".png .jpg .jpeg .gif .bmp .webp .mp3 .wav .flac .m4a .mp4 .mkv .avi .mov "
@@ -119,9 +122,7 @@ def end_process(pid: int) -> str:
     return f"Ended {name}"
 
 
-@tool(risk=Risk.SENSITIVE, timeout=130)
-def run_powershell(command: str) -> dict[str, Any]:
-    """Run a PowerShell command, for tasks that no other tool covers."""
+def powershell(command: str, timeout: float) -> dict[str, Any]:
     script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command
     try:
         done = subprocess.run(
@@ -130,13 +131,24 @@ def run_powershell(command: str) -> dict[str, Any]:
             stdin=subprocess.DEVNULL,
             encoding="utf-8",
             errors="replace",
-            timeout=120,
+            timeout=timeout,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
     except subprocess.TimeoutExpired as exc:
-        raise ToolError("The command was stopped after 120 seconds.") from exc
+        raise ToolError(f"The command was stopped after {timeout:g} seconds.") from exc
     return {
         "exit_code": done.returncode,
         "output": done.stdout[-10000:],
         "errors": done.stderr[-4000:],
     }
+
+
+@tool(risk=Risk.SENSITIVE, timeout=130)
+def run_powershell(command: str) -> dict[str, Any]:
+    """Run a PowerShell command, for tasks that no other tool covers.
+
+    To wait, use wait_until: sleeping over 20 seconds here is refused.
+    """
+    if any(int(seconds) > MAX_SLEEP for seconds in LONG_SLEEP.findall(command)):
+        raise ToolError("Nothing was run. Use wait_until to wait this long.")
+    return powershell(command, 120)

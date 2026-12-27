@@ -13,7 +13,6 @@ import secrets
 import socket
 import threading
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -30,14 +29,24 @@ from .core.memory import MemoryStore
 from .core.permissions import ApprovalRequest, PermissionGate
 from .core.providers import PROVIDERS, AgentError, list_models
 from .core.registry import ToolRegistry
-from .core.voice import Recorder, synthesize, transcribe
+from .core.schedule import ScheduleStore
+from .core.voice import VOICES, Recorder, synthesize, transcribe
+from .phone import PhoneLink
+from .window import NoWindow
 
 log = logging.getLogger(__name__)
 
+SCHEDULE_CHECK_SECONDS = 10
+SEND_SECONDS = 5
+SCHEDULED_NOTE = (
+    "[The program started this scheduled task. The user asked for it earlier and may not "
+    "be at the PC. If it is a reminder, just say it.]"
+)
 WEB = Path(__file__).with_name("web")
 WEB_FILES = {
     "app.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
+    "common.js": "text/javascript; charset=utf-8",
 }
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -71,6 +80,11 @@ class KeyBody(BaseModel):
 
 class SpeakBody(BaseModel):
     text: str = Field(max_length=20_000)
+    voice: str = ""  # To hear a voice before choosing it
+
+
+class FlyoutBody(BaseModel):
+    on: bool
 
 
 def history_items(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -103,11 +117,12 @@ def history_items(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class Service:
     """Everything the interface can ask for. Used from the event loop thread."""
 
-    def __init__(self, attention: Callable[[bool], None] = lambda _: None) -> None:
+    def __init__(self, window: NoWindow | None = None) -> None:
         self.token = secrets.token_urlsafe(32)
-        self.attention = attention
+        self.window = window or NoWindow()
         self.settings = Settings.load()
         self.store = MemoryStore()
+        self.schedules = ScheduleStore()
         self.registry = ToolRegistry()
         self.registry.load_package("sahayi.tools")
         plugins = data_dir() / "plugins"
@@ -121,6 +136,7 @@ class Service:
         self._send_lock = asyncio.Lock()
         self._pending: dict[str, tuple[asyncio.Future, dict[str, Any]]] = {}
         self._tasks: set[asyncio.Task] = set()
+        self.phone = PhoneLink(self)
 
     def _start(self, work: Any) -> None:
         task = asyncio.create_task(work)
@@ -133,12 +149,17 @@ class Service:
         async with self._send_lock:
             for connection in list(self._sockets):
                 try:
-                    await connection.send_json(event)
-                except (RuntimeError, WebSocketDisconnect):
+                    # A phone that lost its signal must not hold up the task.
+                    await asyncio.wait_for(connection.send_json(event), SEND_SECONDS)
+                except (RuntimeError, WebSocketDisconnect, asyncio.TimeoutError):
                     self._sockets.discard(connection)
 
     async def connect(self, connection: WebSocket) -> None:
         await connection.accept()
+        await self.listen_to(connection)
+
+    async def listen_to(self, connection: WebSocket) -> None:
+        """Send live events until the other side leaves."""
         async with self._send_lock:
             await connection.send_json(
                 {
@@ -184,7 +205,7 @@ class Service:
 
     async def _set_attention(self, needed: bool) -> None:
         try:
-            await asyncio.to_thread(self.attention, needed)
+            await asyncio.to_thread(self.window.attention, needed)
         except Exception:
             log.exception("Could not change the window position")
 
@@ -200,7 +221,18 @@ class Service:
     def has_conversation(self, conversation: int) -> bool:
         return any(row["id"] == conversation for row in self.store.conversations())
 
-    def start_chat(self, text: str, conversation: int | None, note: str = "") -> int:
+    def history(self, conversation: int) -> list[dict[str, Any]]:
+        if not self.has_conversation(conversation):
+            raise HTTPException(404, "That chat no longer exists")
+        return history_items(self.store.messages(conversation))
+
+    def start_chat(
+        self,
+        text: str,
+        conversation: int | None,
+        note: str = "",
+        from_phone: bool = False,
+    ) -> int:
         text = text.strip()
         if not text:
             raise AgentError("The message is empty.")
@@ -209,12 +241,16 @@ class Service:
         if conversation is None or not self.has_conversation(conversation):
             conversation = self.store.new_conversation(text)
         self.busy = True
-        self._start(self._chat(conversation, text, note))
+        self._start(self._chat(conversation, text, note, from_phone))
         return conversation
 
-    async def _chat(self, conversation: int, text: str, note: str) -> None:
+    async def _chat(
+        self, conversation: int, text: str, note: str, from_phone: bool
+    ) -> None:
+        details = {"conversation": conversation, "from_phone": from_phone}
+
         async def emit(event: dict[str, Any]) -> None:
-            await self.broadcast({**event, "conversation": conversation})
+            await self.broadcast({**event, **details})
 
         try:
             await emit({"type": "user", "text": text})
@@ -230,6 +266,31 @@ class Service:
         finally:
             self.busy = False
             await emit({"type": "idle"})
+
+    async def run_schedules(self) -> None:
+        """Start scheduled tasks when their time comes, one at a time."""
+        while True:
+            try:
+                if not self.busy and self.recording == "off":
+                    await self.start_scheduled()
+            except Exception:
+                log.exception("A scheduled task could not start")
+            await asyncio.sleep(SCHEDULE_CHECK_SECONDS)
+
+    async def start_scheduled(self) -> None:
+        item = self.schedules.take_due()
+        if item is None:
+            return
+        if item["late"]:
+            text = f"Missed, because Sahayi was closed or busy at {item['due']}."
+            chat = self.store.new_conversation(f"Missed: {item['task']}")
+            self.store.add_message(chat, {"role": "user", "content": item["task"]})
+            self.store.add_message(chat, {"role": "assistant", "content": text})
+            text = f"{text} Task: {item['task'][:200]}"
+        else:
+            self.start_chat(item["task"], None, SCHEDULED_NOTE)
+            text = f"Scheduled task started: {item['task'][:200]}"
+        await self.broadcast({"type": "notice", "text": text})
 
     def stop(self) -> None:
         self.agent.stop()
@@ -255,12 +316,14 @@ class Service:
             raise
         self._start(self._listen(recorder, conversation))
 
-    async def _set_recording(self, state: str) -> None:
+    async def _set_recording(self, state: str, nothing_said: bool = False) -> None:
         self.recording = state
-        await self.broadcast({"type": "recording", "state": state})
+        event = {"type": "recording", "state": state, "nothing_said": nothing_said}
+        await self.broadcast(event)
 
     async def _listen(self, recorder: Recorder, conversation: int | None) -> None:
         text = note = ""
+        failed = False
         try:
             await self._set_recording("listening")
             while not self._record_action and not recorder.finished:
@@ -277,12 +340,15 @@ class Service:
                         {"type": "notice", "text": "I did not hear any words."}
                     )
         except AgentError as exc:
+            failed = True
             await self.broadcast({"type": "notice", "text": str(exc)})
         except Exception:
+            failed = True
             log.exception("Voice input failed")
             await self.broadcast({"type": "notice", "text": "Voice input failed."})
         finally:
-            await self._set_recording("off")
+            cancelled = self._record_action == "cancel"
+            await self._set_recording("off", not (text or failed or cancelled))
         if text:
             try:
                 self.start_chat(text, conversation, note)
@@ -308,12 +374,21 @@ class Service:
             "conversations": self.store.conversations(),
             "tools": len(self.registry.names),
             "plugin_errors": self.plugin_errors,
+            "voices": VOICES,
+            "can_float": self.window.can_float,
+            "phone": self.phone.available,
         }
 
     def update_settings(self, settings: Settings) -> None:
         settings.save()
         self.settings = settings
         self.agent.settings = settings
+        if self.phone.available:
+            self._start(self.apply_phone_access())
+
+    async def apply_phone_access(self) -> None:
+        await (self.phone.start() if self.settings.phone_access else self.phone.stop())
+        self.phone.changed()
 
 
 def create_app(service: Service) -> FastAPI:
@@ -403,14 +478,34 @@ def create_app(service: Service) -> FastAPI:
 
     @app.post("/api/speak", dependencies=private)
     async def speak(body: SpeakBody):
-        audio = await synthesize(body.text, service.settings)
+        settings = service.settings
+        if body.voice in VOICES:
+            settings = settings.model_copy(update={"voice": body.voice})
+        audio = await synthesize(body.text, settings)
         return Response(audio, media_type="audio/mpeg")
+
+    @app.get("/api/phone", dependencies=private)
+    async def phone():
+        return service.phone.state()
+
+    @app.post("/api/phone/disconnect", dependencies=private)
+    async def disconnect_phones():
+        await service.phone.disconnect()
+        return {"ok": True}
+
+    @app.post("/api/flyout", dependencies=private)
+    async def flyout(body: FlyoutBody):
+        await asyncio.to_thread(service.window.set_flyout, body.on)
+        return {"ok": True}
+
+    @app.post("/api/flyout/drag", dependencies=private)
+    async def drag_flyout():
+        await asyncio.to_thread(service.window.drag)
+        return {"ok": True}
 
     @app.get("/api/conversations/{conversation}", dependencies=private)
     async def conversation_items(conversation: int):
-        if not service.has_conversation(conversation):
-            raise HTTPException(404, "That chat no longer exists")
-        return history_items(service.store.messages(conversation))
+        return service.history(conversation)
 
     @app.delete("/api/conversations/{conversation}", dependencies=private)
     async def delete_conversation(conversation: int):
@@ -418,6 +513,14 @@ def create_app(service: Service) -> FastAPI:
             raise AgentError("Wait for the current task to finish first.")
         service.store.delete_conversation(conversation)
         return {"ok": True}
+
+    @app.get("/api/schedules", dependencies=private)
+    async def schedules():
+        return service.schedules.all()
+
+    @app.delete("/api/schedules/{identifier}", dependencies=private)
+    async def cancel_schedule(identifier: int):
+        return {"ok": service.schedules.cancel(identifier)}
 
     @app.get("/api/memories", dependencies=private)
     async def memories():
@@ -433,8 +536,9 @@ def create_app(service: Service) -> FastAPI:
 class LocalServer:
     """Runs the service on its own thread, beside the app window."""
 
-    def __init__(self, service: Service, port: int = 0) -> None:
+    def __init__(self, service: Service, port: int = 0, phone: bool = False) -> None:
         self.service = service
+        service.phone.available = phone
         self._socket = socket.socket()
         self._socket.bind(("127.0.0.1", port))
         self.port = self._socket.getsockname()[1]
@@ -457,7 +561,14 @@ class LocalServer:
     def _run(self) -> None:
         async def serve() -> None:
             self.loop = asyncio.get_running_loop()
-            await self._server.serve(sockets=[self._socket])
+            schedules = asyncio.create_task(self.service.run_schedules())
+            if self.service.phone.available:
+                await self.service.apply_phone_access()
+            try:
+                await self._server.serve(sockets=[self._socket])
+            finally:
+                schedules.cancel()
+                await self.service.phone.stop()
 
         asyncio.run(serve())
 
@@ -473,6 +584,11 @@ class LocalServer:
         """Emergency stop, callable from any thread."""
         if self.loop is not None and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.service.stop)
+
+    def send(self, event: dict[str, Any]) -> None:
+        """Send an event to the interface, from any thread."""
+        if self.loop is not None and not self.loop.is_closed():
+            asyncio.run_coroutine_threadsafe(self.service.broadcast(event), self.loop)
 
     def close(self) -> None:
         self.stop_task()

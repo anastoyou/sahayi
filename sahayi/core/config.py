@@ -40,8 +40,8 @@ class Settings(BaseModel):
     max_steps: int = Field(default=60, ge=1, le=1000)
     speech_language: Literal["auto", "ml-IN", "en-IN"] = "auto"
     speak_replies: bool = True
-    voice_english: str = "en-US-AriaNeural"
-    voice_malayalam: str = "ml-IN-SobhanaNeural"
+    phone_access: bool = True
+    voice: str = "en-US-AvaMultilingualNeural"
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":

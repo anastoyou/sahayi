@@ -6,7 +6,7 @@ import numpy as np
 
 from sahayi.core import voice
 from sahayi.core.config import Settings
-from sahayi.core.voice import SAMPLE_RATE, Recorder, choose_voice, speakable, synthesize
+from sahayi.core.voice import SAMPLE_RATE, Recorder, choose_voices, speakable, synthesize
 
 
 def test_recorder_finishes_after_a_pause():
@@ -25,13 +25,31 @@ def test_recorder_finishes_after_a_pause():
 
 def test_voice_follows_the_language():
     settings = Settings()
-    assert choose_voice("Hello", settings) == settings.voice_english
-    assert choose_voice("Notepad തുറന്നു", settings) == settings.voice_malayalam
+    assert choose_voices("Hello", settings)[0] == settings.voice
+    assert choose_voices("Notepad തുറന്നു", settings)[0] == settings.voice
+    settings = Settings(voice="ml-IN-MidhunNeural")
+    assert choose_voices("Notepad തുറന്നു", settings)[0] == "ml-IN-MidhunNeural"
+    assert choose_voices("Hello", settings) == [voice.BACKUP_ENGLISH]
+
+
+def test_another_voice_steps_in(monkeypatch):
+    class Communicate:
+        def __init__(self, text, name):
+            self.name = name
+
+        async def stream(self):
+            if self.name == Settings().voice:
+                raise ConnectionError("closed")
+            yield {"type": "audio", "data": self.name.encode()}
+
+    monkeypatch.setattr(voice.edge_tts, "Communicate", Communicate)
+    assert asyncio.run(synthesize("Hello", Settings())) == voice.BACKUP_ENGLISH.encode()
 
 
 def test_formatting_is_not_read_aloud():
     text = "# Done\n- **Saved** [file](https://example.com)"
     assert speakable(text) == "Done\nSaved file"
+    assert speakable(r"Saved to C:\Users\Anu\report.pdf ✅") == "Saved to report.pdf"
 
 
 def test_speaks_both_languages():

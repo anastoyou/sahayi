@@ -32,16 +32,10 @@ async function api(method, path, body) {
 }
 const getJson = async (method, path, body) => (await api(method, path, body)).json();
 
-function make(tag, className, text) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
-
 let noticeTimer;
 function notice(text) {
   $('notice').textContent = text;
+  $('flyout-text').textContent = text;
   $('notice').hidden = false;
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 8000);
@@ -50,48 +44,7 @@ const attempt = action => async event => {
   try { await action(event); } catch (error) { notice(error.message); }
 };
 
-// Messages. Model text is only ever inserted as text, never as HTML.
-
-function addInline(parent, text) {
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*/g;
-  let last = 0;
-  for (const match of text.matchAll(pattern)) {
-    parent.append(text.slice(last, match.index));
-    parent.append(match[1] ? make('code', '', match[1]) : make('strong', '', match[2]));
-    last = match.index + match[0].length;
-  }
-  parent.append(text.slice(last));
-}
-
-function addFormatted(parent, text) {
-  text.split(/```[^\n]*\n?/).forEach((part, index) => {
-    if (index % 2) {
-      parent.append(make('pre', '', part.trimEnd()));
-      return;
-    }
-    let list = null;
-    for (const line of part.split('\n')) {
-      const item = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)/);
-      if (item) {
-        const tag = item[1] ? 'ol' : 'ul';
-        if (!list || list.localName !== tag) {
-          list = make(tag);
-          parent.append(list);
-        }
-        const row = make('li');
-        addInline(row, item[2]);
-        list.append(row);
-      } else {
-        list = null;
-        if (!line.trim()) continue;
-        const heading = line.match(/^#+\s+(.*)/);
-        const paragraph = make('p');
-        addInline(heading ? paragraph.appendChild(make('strong')) : paragraph, heading ? heading[1] : line);
-        parent.append(paragraph);
-      }
-    }
-  });
-}
+// Messages
 
 function append(element) {
   const box = $('messages');
@@ -100,11 +53,6 @@ function append(element) {
   box.append(element);
   if (nearEnd) box.scrollTop = box.scrollHeight;
 }
-
-const toolLabel = name => {
-  const words = name.replaceAll('_', ' ');
-  return words[0].toUpperCase() + words.slice(1);
-};
 
 function addStep(item) {
   const step = make('details', 'step running');
@@ -156,6 +104,11 @@ function showWelcome() {
       examples.append(button);
     }
     box.append(examples);
+  }
+  if (state.phone) {
+    const card = make('div', 'phone-card');
+    box.append(card);
+    attempt(() => renderPhone(card))();
   }
   $('messages').replaceChildren(box);
 }
@@ -228,23 +181,24 @@ function speechParts(text) {
   return parts;
 }
 
-async function speak(text) {
+async function speak(text, voice) {
   stopSpeaking();
   const number = speechNumber;
   const parts = speechParts(text);
   const load = part => {
-    const loading = part && api('POST', 'speak', {text: part}).then(response => response.blob());
+    const loading = part && api('POST', 'speak', {text: part, voice}).then(response => response.blob());
     loading?.catch(() => {});  // Reported when its turn comes
     return loading;
   };
   let next = load(parts[0]);
   for (let index = 0; index < parts.length; index++) {
     const blob = await next;
-    if (number !== speechNumber) return;
+    if (number !== speechNumber) return false;
     next = load(parts[index + 1]);
     if (!blob.size) continue;
     if (audio) URL.revokeObjectURL(audio.src);
     audio = new Audio(URL.createObjectURL(blob));
+    updateStatus();
     const player = audio;
     await new Promise((resolve, reject) => {
       player.onended = resolve;
@@ -252,14 +206,16 @@ async function speak(text) {
       player.onerror = () => reject(new Error('The reply could not be played.'));
       player.play().catch(reject);
     });
-    if (number !== speechNumber) return;
+    if (number !== speechNumber) return false;
   }
+  stopSpeaking();
+  updateStatus();
+  return true;
 }
 
 async function speakThenListen(text) {
-  const number = speechNumber + 1;
-  if (state.settings.speak_replies) await speak(text);
-  const interrupted = state.settings.speak_replies && number !== speechNumber;
+  const finished = !state.settings.speak_replies || await speak(text);
+  const interrupted = !finished;
   if ($('hands-free').checked && !busy && !interrupted) await listen('start');
 }
 
@@ -268,14 +224,100 @@ const listen = action => {
   return api('POST', 'record', {action, conversation});
 };
 
+// Phone
+
+function drawCode(rows) {
+  const canvas = make('canvas', 'qr');
+  const dot = 6;
+  const margin = 4;  // Scanners need a quiet white border
+  canvas.width = canvas.height = (rows.length + 2 * margin) * dot;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', 'QR code to connect a phone');
+  const pen = canvas.getContext('2d');
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = '#000';
+  rows.forEach((row, y) => [...row].forEach((on, x) => {
+    if (on === '1') pen.fillRect((x + margin) * dot, (y + margin) * dot, dot, dot);
+  }));
+  return canvas;
+}
+
+async function renderPhone(box) {
+  const phone = await getJson('GET', 'phone');
+  const words = make('div');
+  words.append(make('strong', '', phone.connected ? 'Phone connected' : 'Control this PC from your phone'));
+  words.append(make('p', '', !phone.on ? 'Phone access is off. Turn it on in Settings.'
+    : phone.problem || (phone.qr.length
+      ? 'Scan this with the Sahayi app or the phone’s camera. Each code connects one phone, and you do not need the same Wi-Fi.'
+      : 'Preparing a private address…')));
+  if (phone.paired) {
+    const button = make('button', '', 'Disconnect all phones');
+    button.type = 'button';
+    button.onclick = attempt(() => api('POST', 'phone/disconnect'));
+    words.append(button);
+  }
+  box.replaceChildren(...(phone.qr.length ? [drawCode(phone.qr)] : []), words);
+}
+
+async function openPhone() {
+  if ($('phone').open) return;
+  await renderPhone($('phone-details'));
+  $('phone').showModal();
+}
+$('open-phone').onclick = attempt(openPhone);
+$('close-phone').onclick = () => $('phone').close();
+
+// Flyout: a small window above every other app
+
+let flyout = false;
+async function setFlyout(on) {
+  if (on === flyout || !state.can_float) return;
+  if (on) $('settings').close();
+  await api('POST', 'flyout', {on});
+  flyout = on;
+  document.body.classList.toggle('mini', on);
+  $('flyout').hidden = !on;
+  if (!on) $('messages').scrollTop = $('messages').scrollHeight;
+}
+
+let dragFrom = null;
+$('flyout').onpointerdown = event => {
+  if (event.button === 0 && !event.target.closest('button')) dragFrom = [event.screenX, event.screenY];
+};
+$('flyout').onpointerup = () => { dragFrom = null; };
+$('flyout').onpointermove = attempt(async event => {
+  if (!dragFrom || Math.hypot(event.screenX - dragFrom[0], event.screenY - dragFrom[1]) < 5) return;
+  dragFrom = null;
+  await api('POST', 'flyout/drag');
+});
+$('flyout').ondblclick = attempt(async event => {
+  if (!event.target.closest('button')) await setFlyout(false);
+});
+$('to-flyout').onclick = attempt(() => setFlyout(true));
+$('flyout-stop').onclick = attempt(async () => {
+  if (busy) await api('POST', 'stop');
+  else { stopSpeaking(); updateStatus(); }
+});
+// In the flyout a pause ends each sentence, so the button only pauses listening.
+$('flyout-mic').onclick = attempt(() => listen(recording === 'listening' ? 'cancel' : 'start'));
+
 // Live events
 
 function updateStatus(text) {
   const approvals = $('approvals').childElementCount;
+  const speaking = audio !== null;
   $('status').textContent = approvals ? 'Waiting for your permission'
     : recording === 'listening' ? 'Listening…'
     : recording === 'transcribing' ? 'Understanding your speech…'
-    : text || (busy ? 'Working…' : 'Ready');
+    : text || (busy ? 'Working…' : speaking ? 'Speaking…' : 'Ready');
+  $('flyout-status').textContent = $('status').textContent;
+  $('orb').className = recording === 'listening' ? 'listening'
+    : busy || recording === 'transcribing' ? 'working' : speaking ? 'speaking' : '';
+  $('flyout-stop').hidden = !busy && !speaking;
+  $('flyout-mic').hidden = busy || speaking;
+  $('flyout-mic').classList.toggle('listening', recording === 'listening');
+  $('flyout-mic').title = recording === 'listening' ? 'Pause listening' : 'Speak';
   $('stop').hidden = !busy;
   $('send').hidden = busy;
   $('mic').disabled = busy || recording === 'transcribing';
@@ -302,17 +344,44 @@ function showApproval(event) {
   $('approvals').append(card);
 }
 
+let returnToFlyout = false;
 const handlers = {
+  phone() {
+    if (!state?.phone) return;
+    const boxes = document.querySelectorAll('.phone-card');
+    boxes.forEach(box => { if (box.isConnected) attempt(() => renderPhone(box))(); });
+  },
+  show_phone() { attempt(openPhone)(); },
+  // The window went to the hidden icons, so the microphone must not stay on.
+  hidden() {
+    stopSpeaking();
+    $('hands-free').checked = false;
+    if (recording === 'listening') attempt(() => listen('cancel'))();
+    attempt(() => setFlyout(false))();
+  },
   status(event) {
     busy = event.busy;
     recording = event.recording;
     $('approvals').replaceChildren();
     event.approvals.forEach(showApproval);
   },
-  recording(event) { recording = event.state; },
+  recording(event) {
+    recording = event.state;
+    if (event.nothing_said && $('hands-free').checked && !busy) attempt(() => listen('start'))();
+  },
   notice(event) { notice(event.text); },
-  approval: showApproval,
-  approval_done(event) { document.querySelector(`[data-approval="${event.id}"]`)?.remove(); },
+  approval(event) {
+    showApproval(event);
+    if (!flyout) return;
+    returnToFlyout = true;  // The question needs the full window
+    attempt(() => setFlyout(false))();
+  },
+  approval_done(event) {
+    document.querySelector(`[data-approval="${event.id}"]`)?.remove();
+    if (!returnToFlyout || $('approvals').childElementCount) return;
+    returnToFlyout = false;
+    attempt(() => setFlyout(true))();
+  },
   user(event) {
     busy = true;
     stopSpeaking();
@@ -340,6 +409,14 @@ function showPartial(text) {
   if (nearEnd) box.scrollTop = box.scrollHeight;
 }
 
+// What the task has used, under its last message.
+function showUsage(event) {
+  const about = event.estimated ? 'about ' : '';
+  const requests = event.requests === 1 ? '1 AI request' : `${event.requests} AI requests`;
+  append(make('div', 'usage', `${requests} · ${about}${(event.input + event.output).toLocaleString()} tokens`));
+}
+
+let lastUsage = null;
 let lastReply = '';
 function receive(event) {
   handlers[event.type]?.(event);
@@ -352,7 +429,13 @@ function receive(event) {
       const step = steps.find(item => item.dataset.call === event.id);
       if (step) finishStep(step, event);
     }
-    if (event.type === 'reply') lastReply = event.text;
+    if (event.text) $('flyout-text').textContent = event.text.replace(/[*`#]/g, '');
+    if (event.type === 'usage') lastUsage = event;
+    if (event.type === 'idle' && lastUsage) {
+      showUsage(lastUsage);
+      lastUsage = null;
+    }
+    if (event.type === 'reply' && !event.from_phone) lastReply = event.text;
     if (event.type === 'idle' && lastReply) {
       const text = lastReply;
       lastReply = '';
@@ -413,24 +496,26 @@ const settingsAttempt = action => async () => {
   try { await action(); } catch (error) { $('test-result').textContent = error.message; }
 };
 
-async function renderMemories() {
-  const memories = await getJson('GET', 'memories');
-  $('memories').replaceChildren(...memories.map(memory => {
+async function renderSaved(kind, action, describe) {
+  const items = await getJson('GET', kind);
+  $(kind).replaceChildren(...items.map(item => {
     const row = make('li');
-    const remove = make('button', '', 'Forget');
+    const remove = make('button', '', action);
     remove.type = 'button';
     remove.onclick = settingsAttempt(async () => {
-      await api('DELETE', 'memories/' + memory.id);
-      await renderMemories();
+      await api('DELETE', `${kind}/${item.id}`);
+      await renderSaved(kind, action, describe);
     });
-    row.append(make('span', '', memory.text), remove);
+    row.append(make('span', '', describe(item)), remove);
     return row;
   }));
-  if (!memories.length) $('memories').append(make('li', '', 'Nothing yet.'));
+  if (!items.length) $(kind).append(make('li', '', 'Nothing yet.'));
 }
 
 async function openSettings() {
   await refresh();
+  form.voice.replaceChildren(...Object.entries(state.voices).map(
+    ([name, label]) => new Option(label, name)));
   form.provider.replaceChildren(...Object.entries(state.providers).map(
     ([name, details]) => new Option(details.label, name)));
   for (const [name, value] of Object.entries(state.settings)) {
@@ -448,7 +533,9 @@ async function openSettings() {
   $('plugin-errors').textContent = Object.entries(state.plugin_errors)
     .map(([file, error]) => `Plugin ${file} did not load: ${error}`).join('\n');
   renderProviderFields();
-  await renderMemories();
+  await renderSaved('memories', 'Forget', memory => memory.text);
+  await renderSaved('schedules', 'Cancel', item =>
+    `${new Date(item.due).toLocaleString()} (${item.repeat}): ${item.task}`);
   $('settings').showModal();
 }
 
@@ -483,6 +570,11 @@ form.onsubmit = event => {
   settingsAttempt(async () => { if (await saveSettings()) $('settings').close(); })();
 };
 $('close-settings').onclick = () => $('settings').close();
+$('settings').onclose = stopSpeaking;
+$('try-voice').onclick = settingsAttempt(() => speak(
+  form.voice.value.startsWith('ml-') ? 'നമസ്കാരം! ഞാൻ സഹായി. എന്താ ചെയ്യേണ്ടത്?'
+    : 'നമസ്കാരം! ഞാൻ സഹായി. Download കഴിഞ്ഞു, ഇനി install ചെയ്യട്ടെ? Just tell me what you need.',
+  form.voice.value));
 $('test-connection').onclick = settingsAttempt(async () => {
   if (!await saveSettings()) return;
   $('test-result').textContent = 'Connecting…';
@@ -521,7 +613,12 @@ $('input').onkeydown = event => {
 $('mic').onclick = attempt(() => listen(recording === 'listening' ? 'stop' : 'start'));
 $('stop').onclick = attempt(() => api('POST', 'stop'));
 $('hands-free').onchange = attempt(async event => {
-  if (!event.target.checked && recording === 'listening') await listen('cancel');
+  if (!event.target.checked) {
+    if (recording === 'listening') await listen('cancel');
+    return;
+  }
+  await setFlyout(true);
+  if (!busy && recording === 'off') await listen('start');
 });
 $('new-chat').onclick = newChat;
 $('open-settings').onclick = attempt(openSettings);
@@ -529,6 +626,8 @@ $('menu').onclick = () => document.body.classList.toggle('show-chats');
 
 attempt(async () => {
   await refresh();
+  $('to-flyout').hidden = !state.can_float;
+  $('open-phone').hidden = !state.phone;
   newChat();
   connect();
 })();

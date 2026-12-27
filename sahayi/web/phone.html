@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#171a19">
+  <title>Sahayi</title>
+  <link rel="stylesheet" href="/web/phone.css">
+  <script src="/web/common.js" defer></script>
+  <script src="/web/phone.js" defer></script>
+</head>
+<body>
+  <header>
+    <span class="mark" lang="ml">സ</span>
+    <span id="status" role="status">Connecting…</span>
+    <nav>
+      <button id="show-chat" aria-pressed="true">Chat</button>
+      <button id="show-screen" aria-pressed="false">Screen</button>
+    </nav>
+  </header>
+
+  <div id="notice" role="alert" hidden></div>
+
+  <main id="chat">
+    <div class="bar">
+      <select id="chats" aria-label="Chat"></select>
+      <button id="speak-replies" aria-pressed="false">Read aloud</button>
+    </div>
+    <section id="messages" aria-live="polite"></section>
+    <div id="approvals"></div>
+    <form id="composer">
+      <button type="button" id="mic" class="round" aria-label="Speak">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm6-3a6 6 0 0 1-12 0M12 18v3"/></svg>
+      </button>
+      <textarea id="input" rows="1" aria-label="Message" placeholder="Tell your PC what to do"></textarea>
+      <button id="send" class="round primary" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+      </button>
+      <button type="button" id="stop" class="danger" hidden>Stop</button>
+    </form>
+  </main>
+
+  <main id="screen" hidden>
+    <div id="view"><img id="picture" alt="The screen of the PC" draggable="false"></div>
+    <p class="hint">Tap to click. Tap twice to open. Hold for right-click.</p>
+    <div class="bar keys">
+      <button data-zoom>Zoom</button>
+      <button data-monitor hidden>Next screen</button>
+      <button data-scroll="4" aria-label="Scroll up">▲</button>
+      <button data-scroll="-4" aria-label="Scroll down">▼</button>
+      <button data-keys="enter">Enter</button>
+      <button data-keys="backspace">⌫</button>
+      <button data-keys="escape">Esc</button>
+      <button data-keys="tab">Tab</button>
+      <button data-keys="win">Start</button>
+      <button data-keys="alt+tab">Switch app</button>
+      <button data-keys="ctrl+c">Copy</button>
+      <button data-keys="ctrl+v">Paste</button>
+    </div>
+    <form id="typing">
+      <input id="type-text" autocomplete="off" aria-label="Text to type on the PC" placeholder="Type on the PC">
+      <button class="primary">Type</button>
+    </form>
+  </main>
+
+  <section id="pairing" hidden>
+    <span class="mark" lang="ml">സ</span>
+    <h1>Connect to your PC</h1>
+    <p id="pairing-text">Open Sahayi on the PC and scan its QR code.</p>
+    <a id="scan" class="button primary" href="sahayi://scan" hidden>Scan the QR code</a>
+  </section>
+</body>
+</html>

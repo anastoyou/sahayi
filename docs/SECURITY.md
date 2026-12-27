@@ -20,6 +20,13 @@
   `GATEWAY_FIXED_API_KEY`, delete `gateway-link.json` and run the command again.
 - **Files:** deleting uses the Recycle Bin. Copying and moving never overwrite.
 
+- **Hands-free:** the microphone stays on until you pause it or turn Hands-free off. Speech
+  it hears, also from other people or a video, is sent to Google and can become a command.
+- **Small window:** it is left out of screenshots and screen sharing, and moves away when the
+  assistant has to click under it. A question always opens the full window.
+- **Scheduled tasks:** they run with the permission mode in Settings, so with full control
+  they act while nobody is watching. Late tasks are not run.
+
 ## What leaves this PC
 
 | Data | Goes to |
@@ -38,5 +45,7 @@ Chats include tool results, such as the text of files that were read.
   nothing stops an action it was tricked into, except Ctrl+Alt+Q.
 - The risk of a click is judged from its label. For clicks on a screenshot, the model
   supplies that label, so it can be wrong. Use "Every change" mode for important work.
+- A summary of a long chat can leave out details.
+- Skills are followed like instructions. Add only skills you have read.
 - An approved PowerShell command has all of your Windows permissions.
 - Do not run Sahayi as administrator.

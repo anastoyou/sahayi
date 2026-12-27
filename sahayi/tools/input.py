@@ -109,6 +109,16 @@ def press_keys(
         front = win32gui.GetForegroundWindow()
         if front:
             native.require_other_window(front)
+    _press(codes)
+    return f"Pressed {keys}"
+
+
+def send_keys(keys: str) -> None:
+    """Press a shortcut in whichever window is in front."""
+    _press([_key_code(name) for name in _split_keys(keys)])
+
+
+def _press(codes: list[int]) -> None:
     pressed = []
     try:
         for code in codes:
@@ -124,7 +134,6 @@ def press_keys(
                 flags | win32con.KEYEVENTF_KEYUP,
                 0,
             )
-    return f"Pressed {keys}"
 
 
 @tool(risk=lambda arguments: label_risk(arguments["target"]))
@@ -137,6 +146,12 @@ def click_screen(
 ) -> str:
     """Click a screen position. Prefer click_element when the control is listed."""
     native.require_other_window_at(x, y)
+    click_at(x, y, button, clicks)
+    return f"Clicked {target} at {x}, {y}"
+
+
+def click_at(x: int, y: int, button: str, clicks: int) -> None:
+    native.step_aside(x, y)
     win32api.SetCursorPos((x, y))
     time.sleep(0.05)
     down, up = BUTTONS[button]
@@ -144,7 +159,6 @@ def click_screen(
         win32api.mouse_event(down, 0, 0, 0, 0)
         win32api.mouse_event(up, 0, 0, 0, 0)
         time.sleep(0.05)
-    return f"Clicked {target} at {x}, {y}"
 
 
 @tool(risk=Risk.CHANGE)
@@ -175,9 +189,14 @@ def scroll(
     notches: Annotated[int, Field(ge=-50, le=50, description="Positive scrolls up")],
 ) -> str:
     """Scroll the mouse wheel over a screen position."""
+    native.step_aside(x, y)
     win32api.SetCursorPos((x, y))
+    turn_wheel(notches)
+    return "Scrolled"
+
+
+def turn_wheel(notches: int) -> None:
     direction = 1 if notches > 0 else -1
     for _ in range(abs(notches)):
         win32api.mouse_event(win32con.MOUSEEVENTF_WHEEL, 0, 0, 120 * direction, 0)
         time.sleep(0.01)
-    return "Scrolled"
