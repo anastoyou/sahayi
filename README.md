@@ -17,6 +17,20 @@ You need Windows 10 or 11, Microsoft Edge and an internet connection. Python is 
 The gateway model is `opus`; choose `sonnet` or `haiku` in **Settings** for faster
 replies.
 
+### Phone
+
+Control the PC from anywhere, on Wi-Fi or mobile data. No account, domain or router setup is
+needed.
+
+1. Open Sahayi on the PC. A QR code appears on the first page and under **Connect phone**.
+2. In the Sahayi phone app, tap **Scan the QR code**. The phone's camera and browser work too.
+3. Use **Chat** to type or speak, and **Screen** to see and tap the PC's screen.
+
+The address is new each time Sahayi starts, so scan again after a restart. Closing the window
+keeps Sahayi running behind its icon near the clock; choose **Quit** there to end it. The PC
+must be on, awake and unlocked. To build the app, open `mobile` in Android Studio, or run
+`gradle assembleRelease` there. The file is `mobile/app/build/outputs/apk/release/app-release.apk`.
+
 ### Other PCs
 
 Clone this repository, or download it as a zip, and double-click `start.bat`. There is

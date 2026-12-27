@@ -46,6 +46,7 @@ WEB_FILES = {
     "phone.css": "text/css; charset=utf-8",
     "phone.js": "text/javascript; charset=utf-8",
     "common.js": "text/javascript; charset=utf-8",
+    "icon.ico": "image/x-icon",
 }
 HEADERS = {
     "Content-Security-Policy": (

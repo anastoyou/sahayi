@@ -187,7 +187,8 @@ class Service:
             "type": "approval",
             "id": identifier,
             "tool": request.tool,
-            "description": request.description,
+            # The rest of a description is advice for the AI model.
+            "description": request.description.split("\n\n")[0],
             "arguments": json.loads(json.dumps(request.arguments, default=str)),
         }
         self._pending[identifier] = (future, event)

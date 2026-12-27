@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private String target = "";
     private int failures;
     private boolean failed;
+    private boolean gaveUp;
     private PermissionRequest waitingForMicrophone;
 
     @Override
@@ -195,6 +196,7 @@ public class MainActivity extends Activity {
 
     private void open(String address) {
         failures = 0;
+        gaveUp = false;
         target = address;
         message.setText("Connecting to your PC…");
         scan.setVisibility(View.GONE);
@@ -220,6 +222,7 @@ public class MainActivity extends Activity {
         if (failures < RETRIES) {
             handler.postDelayed(this::load, RETRY_MS);
         } else {
+            gaveUp = true;
             showStart("Your PC did not answer. Check that it is on and Sahayi is running. "
                     + "If Sahayi was restarted, scan its new QR code.", true);
         }
@@ -314,6 +317,14 @@ public class MainActivity extends Activity {
     }
 
     // Life cycle
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (gaveUp) {
+            open(saved.getString(ADDRESS, ""));  // The PC may be reachable again
+        }
+    }
 
     @Override
     public void onBackPressed() {

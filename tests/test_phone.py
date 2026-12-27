@@ -3,6 +3,8 @@
 import asyncio
 import io
 import json
+import urllib.error
+import urllib.request
 import wave
 
 import pytest
@@ -12,6 +14,22 @@ from websockets.sync.client import connect
 
 from sahayi import phone as phone_module
 from tests.test_server import request, server, wait_for  # noqa: F401
+
+
+class Events:
+    """Live events. The first message is the token."""
+
+    def __init__(self, port, token):
+        self._connection = connect(f"ws://127.0.0.1:{port}/ws")
+        self._token = token
+
+    def __enter__(self):
+        socket = self._connection.__enter__()
+        socket.send(self._token)
+        return socket
+
+    def __exit__(self, *details):
+        return self._connection.__exit__(*details)
 
 
 class Phone:
@@ -24,9 +42,7 @@ class Phone:
         return request(self, method, path, body, {"X-Sahayi-Token": self.token, **headers})
 
     def events(self, token=None):
-        socket = connect(f"ws://127.0.0.1:{self.port}/ws")
-        socket.send(self.token if token is None else token)
-        return socket
+        return Events(self.port, self.token if token is None else token)
 
 
 def on_loop(server, work):  # noqa: F811
@@ -114,8 +130,6 @@ def test_voice_from_the_phone(phone, monkeypatch):
 
     monkeypatch.setattr(phone_module, "transcribe", heard)
     pair(phone)
-    import urllib.request
-
     def send(data):
         call = urllib.request.Request(
             f"http://127.0.0.1:{phone.port}/api/voice", data=data,

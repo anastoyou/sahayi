@@ -20,6 +20,11 @@
   `GATEWAY_FIXED_API_KEY`, delete `gateway-link.json` and run the command again.
 - **Files:** deleting uses the Recycle Bin. Copying and moving never overwrite.
 
+- **Phone:** a connected phone can do everything the PC's user can, so treat the QR code
+  like a password. Each code works once. A phone keeps access until Sahayi closes or you
+  choose **Disconnect all phones**. Settings, keys and saved facts are not reachable. The
+  traffic passes through Cloudflare, which could technically read it. Turn it off in
+  **Settings > Phone**.
 - **Hands-free:** the microphone stays on until you pause it or turn Hands-free off. Speech
   it hears, also from other people or a video, is sent to Google and can become a command.
 - **Small window:** it is left out of screenshots and screen sharing, and moves away when the

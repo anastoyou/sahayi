@@ -15,7 +15,9 @@ Tools (sahayi/tools/*.py) and user plugins
 | File | Responsibility |
 | --- | --- |
 | `sahayi/__main__.py` | App window, single instance, Ctrl+Alt+Q |
-| `sahayi/window.py` | Normal window and the small one above other apps |
+| `sahayi/window.py` | Normal window, the small one above other apps, icon near the clock |
+| `sahayi/phone.py` | Phone server on its own port, Cloudflare quick tunnel, QR code |
+| `mobile/` | Android app: QR scanner, microphone and a web view of `web/phone.html` |
 | `sahayi/server.py` | Local API, live events, approvals, voice sessions |
 | `core/agent.py` | Model and tool loop, usage count, stopping |
 | `core/context.py` | Keeps requests small: pruning and checkpoints |
