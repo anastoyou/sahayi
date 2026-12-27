@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 import psutil
 import win32con
@@ -20,8 +20,11 @@ STATES = {
 
 
 @tool()
-def list_windows() -> list[dict[str, Any]]:
-    """List open windows from front to back, with the handle other tools need."""
+def list_windows() -> str:
+    """List open windows from front to back, with the handle other tools need.
+
+    Each line has the handle, "title", program and rectangle left,top,right,bottom.
+    """
     handles: list[int] = []
     win32gui.EnumWindows(lambda handle, _: handles.append(handle) or True, None)
     foreground = win32gui.GetForegroundWindow()
@@ -34,17 +37,13 @@ def list_windows() -> list[dict[str, Any]]:
             process = psutil.Process(native.window_process_id(handle)).name()
         except (psutil.Error, ValueError):
             process = "unknown"
-        result.append(
-            {
-                "window": handle,
-                "title": title,
-                "process": process,
-                "active": handle == foreground,
-                "minimized": bool(win32gui.IsIconic(handle)),
-                "rectangle": win32gui.GetWindowRect(handle),
-            }
-        )
-    return result
+        row = f'{handle} "{" ".join(title.split())}" {process}'
+        if win32gui.IsIconic(handle):
+            row += " minimized"
+        else:
+            row += " " + ",".join(map(str, win32gui.GetWindowRect(handle)))
+        result.append(row + " active" if handle == foreground else row)
+    return "\n".join(result)
 
 
 @tool(risk=Risk.CHANGE)

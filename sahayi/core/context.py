@@ -12,14 +12,18 @@ import json
 from typing import Any
 
 MAX_HISTORY_TEXT = 80_000  # Only reached when no summary could be made
-COMPACT_AT = 50_000
-KEEP_RECENT = 15_000
+COMPACT_AT = 30_000
+KEEP_RECENT = 12_000
 MIN_COVERED = 15_000  # A smaller saving is not worth a request
-FULL_STEPS = 3  # The latest steps keep their complete tool output
-PRUNE_OVER = 1_600
-PRUNE_KEEP = 700  # From each end
+FULL_STEPS = 3  # The latest steps keep their complete calls and output
+PRUNE_OVER = 1_000
+PRUNE_KEEP = 400  # From each end
+ARGUMENT_OVER = 400  # Long commands the model wrote in older steps
+ARGUMENT_KEEP = 150
 MAX_IMAGES = 2
 NEVER_PRUNED = {"read_skill"}
+# Each new list makes the element numbers of the one before useless.
+REPLACED_BY_NEXT = {"inspect_window"}
 MAX_TRANSCRIPT = 120_000
 MAX_ASK = 2_000
 MAX_ASKS = 8_000
@@ -94,13 +98,18 @@ def _add_missing_results(messages: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def _latest_images(messages: list[dict[str, Any]]) -> set[int]:
-    """The screenshots of the latest step that took any."""
+    """The latest screenshots, unless the screen has moved on several steps since."""
     kept: set[int] = set()
+    steps = 0
     for index in range(len(messages) - 1, -1, -1):
         if is_image(messages[index]):
             kept.add(index)
         elif kept:
             break
+        elif messages[index].get("tool_calls"):
+            steps += 1
+            if steps >= FULL_STEPS:
+                break
     return set(sorted(kept)[-MAX_IMAGES:])
 
 
@@ -112,10 +121,32 @@ def _prune(messages: list[dict[str, Any]]) -> None:
         for message in messages
         for call in message.get("tool_calls", [])
     }
+    replaced = False
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if message["role"] == "tool":
+            if names.get(message["tool_call_id"]) in REPLACED_BY_NEXT:
+                if replaced and index < recent and len(message["content"]) > 100:
+                    message["content"] = "[An older list, no longer valid]"
+                replaced = True
     for message in messages[:recent]:
         if message["role"] == "tool":
             if names.get(message["tool_call_id"]) not in NEVER_PRUNED:
                 message["content"] = shorten(message["content"])
+        for call in message.get("tool_calls", []):
+            _shorten_arguments(call["function"])
+
+
+def _shorten_arguments(function: dict[str, Any]) -> None:
+    if len(function["arguments"]) <= ARGUMENT_OVER:
+        return
+    values = {
+        name: shorten(value, ARGUMENT_OVER, ARGUMENT_KEEP)
+        if isinstance(value, str)
+        else value
+        for name, value in json.loads(function["arguments"]).items()
+    }
+    function["arguments"] = json.dumps(values, ensure_ascii=False)
 
 
 def _clean(

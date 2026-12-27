@@ -16,6 +16,7 @@ from .input import label_risk
 
 MAX_ELEMENTS = 300
 MAX_SECONDS = 15
+MAX_ID = 40
 _elements: dict[int, Any] = {}
 _labels: dict[int, str] = {}
 _next_id = 1
@@ -32,10 +33,11 @@ def _click_risk(arguments: dict[str, Any]) -> Risk:
 
 
 @tool()
-def inspect_window(window: int, search: str = "") -> dict[str, Any]:
+def inspect_window(window: int, search: str = "") -> str:
     """List the buttons, fields, menus and text in a window, with element numbers.
 
-    Numbers from an earlier call stop working after each new call.
+    Each line has the number, type, "name", #id and center x,y. Numbers from an earlier
+    call stop working after each new call. Use search to get a short list.
     """
     global _next_id
     native.require_other_window(window)
@@ -44,7 +46,7 @@ def inspect_window(window: int, search: str = "") -> dict[str, Any]:
     root = Desktop(backend="uia").window(handle=window).wrapper_object()
     queue = deque([root])
     deadline = time.monotonic() + MAX_SECONDS
-    rows: list[dict[str, Any]] = []
+    rows: list[str] = []
     while queue and len(rows) < MAX_ELEMENTS and time.monotonic() < deadline:
         item = queue.popleft()
         try:
@@ -64,17 +66,15 @@ def inspect_window(window: int, search: str = "") -> dict[str, Any]:
         number, _next_id = _next_id, _next_id + 1
         _elements[number] = item
         _labels[number] = f"{name} {identifier}"
-        rows.append(
-            {
-                "element": number,
-                "type": kind,
-                "name": name[:200],
-                "id": identifier,
-                "enabled": enabled,
-                "center": [(box.left + box.right) // 2, (box.top + box.bottom) // 2],
-            }
-        )
-    return {"elements": rows, "complete": not queue}
+        row = f'{number} {kind} "{" ".join(name.split())[:200]}"'
+        # Some apps use long internal names as ids. They matter only without a name.
+        if identifier and (not name or len(identifier) <= MAX_ID):
+            row += f" #{identifier[-MAX_ID:]}"
+        row += f" {(box.left + box.right) // 2},{(box.top + box.bottom) // 2}"
+        rows.append(row if enabled else row + " disabled")
+    if queue:
+        rows.append("[The list is not complete. Use search.]")
+    return "\n".join(rows) or "Nothing found."
 
 
 @tool(risk=_click_risk)
@@ -94,10 +94,10 @@ def click_element(element: int) -> str:
         except Exception:
             continue  # This control does not support the pattern
         getattr(pattern, method)()
-        return f"Activated {_labels[element].strip()}"
+        return f"Activated {_labels[element].strip()[:100]}"
     native.focus(item.top_level_parent().handle)
     item.click_input()
-    return f"Clicked {_labels[element].strip()}"
+    return f"Clicked {_labels[element].strip()[:100]}"
 
 
 @tool(risk=Risk.CHANGE)

@@ -1,6 +1,7 @@
 """Run the tools against real Windows features, using only temporary items."""
 
 import asyncio
+import re
 import subprocess
 import time
 import uuid
@@ -38,9 +39,9 @@ def sample(registry):
     try:
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
-            for row in call(registry, "list_windows"):
-                if row["title"] == title:
-                    yield row["window"], process
+            for row in call(registry, "list_windows").splitlines():
+                if f'"{title}"' in row:
+                    yield int(row.split()[0]), process
                     return
             time.sleep(0.2)
         pytest.fail("The sample window did not open")
@@ -50,24 +51,25 @@ def sample(registry):
 
 
 def element(registry, window, search):
-    rows = call(registry, "inspect_window", window=window, search=search)["elements"]
-    assert rows, f"{search} was not found"
-    return rows[0]
+    text = call(registry, "inspect_window", window=window, search=search)
+    found = re.match(r'(\d+) \w+ "(.*?)".* -?\d+,-?\d+', text)
+    assert found, f"{search} was not found: {text}"
+    return int(found[1]), found[2]
 
 
 def test_controls_a_real_window(registry, sample):
     window, process = sample
-    box = element(registry, window, "SampleBox")["element"]
+    box = element(registry, window, "SampleBox")[0]
     call(registry, "set_element_text", element=box, text="Hello ")
     call(registry, "press_keys", keys="end", window=window)
     call(registry, "type_text", window=window, text="നമസ്കാരം")
     time.sleep(0.3)
     assert call(registry, "read_element", element=box) == "Hello നമസ്കാരം"
 
-    button = element(registry, window, "SampleButton")["element"]
+    button = element(registry, window, "SampleButton")[0]
     call(registry, "click_element", element=button)
     time.sleep(0.3)
-    assert element(registry, window, "SampleButton")["name"] == "Applied"
+    assert element(registry, window, "SampleButton")[1] == "Applied"
 
     call(registry, "close_window", window=window)
     process.wait(5)

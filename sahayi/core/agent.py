@@ -23,7 +23,7 @@ from .context import (
     prepare_history,
     summary_request,
 )
-from .gateway import GatewayClient
+from .gateway import GatewayClient, describe_tools
 from .memory import MemoryStore
 from .permissions import PermissionGate
 from .providers import (
@@ -186,6 +186,8 @@ class Agent:
         for item in tools:
             function = item["function"]
             function["parameters"] = simplify_schema(function["parameters"])
+        # What the tools add to a request, for the usage estimate.
+        sent = [describe_tools(tools)] if isinstance(client, GatewayClient) else tools
         failures: Counter[str] = Counter()
         usage = Usage()
         may_compact = True
@@ -222,7 +224,7 @@ class Agent:
             if not response.choices:
                 raise AgentError("The AI service returned no answer. Try again.")
             answer = response.choices[0].message
-            usage.add(response, request, tools)
+            usage.add(response, request, sent)
             await emit({"type": "usage", **usage.event()})
             if not answer.tool_calls:
                 if not answer.content:

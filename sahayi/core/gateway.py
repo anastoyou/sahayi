@@ -40,9 +40,46 @@ last call: the program runs the calls and sends the output in <{result}> tags. N
 write <{result}> yourself or guess an output. When the task is complete, answer without
 any call. Never show these tags to the user.
 
-Tools, with the JSON Schema of their arguments:
+Tools, as name(argument: type = default). Arguments without a default are required:
 {tools}
 """
+
+
+def _describe_type(schema: dict[str, Any]) -> str:
+    if "enum" in schema:
+        return "|".join(json.dumps(value) for value in schema["enum"])
+    if "anyOf" in schema:
+        return "|".join(map(_describe_type, schema["anyOf"]))
+    kind = str(schema.get("format") or schema.get("type") or "any")
+    if kind == "array":
+        kind = f"list[{_describe_type(schema.get('items', {}))}]"
+    low = schema.get("minimum", schema.get("exclusiveMinimum"))
+    high = schema.get("maximum", schema.get("exclusiveMaximum"))
+    if low is not None or high is not None:
+        kind += f" {'' if low is None else low}..{'' if high is None else high}"
+    return kind
+
+
+def describe_tools(tools: list[dict[str, Any]]) -> str:
+    """One line per tool. JSON Schema says the same in about twice the tokens."""
+    lines = []
+    for item in tools:
+        function = item["function"]
+        parameters = function["parameters"]
+        if "$defs" in parameters:  # Nested objects need the full schema
+            lines.append(f"- {json.dumps(function, ensure_ascii=False)}")
+            continue
+        arguments = []
+        for name, schema in parameters.get("properties", {}).items():
+            text = f"{name}: {_describe_type(schema)}"
+            if name not in parameters.get("required", []):
+                text += f" = {json.dumps(schema.get('default'), ensure_ascii=False)}"
+            if schema.get("description"):
+                text += f" ({schema['description']})"
+            arguments.append(text)
+        description = " ".join(function["description"].split())
+        lines.append(f"- {function['name']}({', '.join(arguments)}): {description}")
+    return "\n".join(lines)
 
 
 class _Temporary(Exception):
@@ -189,12 +226,9 @@ class GatewayClient:
             else:
                 turns.append({"role": role, "content": blocks})
         if tools:
-            listing = "\n".join(
-                json.dumps(item["function"], ensure_ascii=False) for item in tools
-            )
             system.append(
                 TOOL_INSTRUCTIONS.format(
-                    call=self._call, result=self._result, tools=listing
+                    call=self._call, result=self._result, tools=describe_tools(tools)
                 )
             )
         return {

@@ -108,6 +108,34 @@ def test_tools_run_through_text(agent, service):
     assert results == ["5", "9"]
 
 
+def test_tool_list_is_short_but_complete():
+    registry = ToolRegistry()
+    registry.load_package("sahayi.tools")
+    tools = registry.schemas()
+    registry.close()
+    text = gateway.describe_tools(tools)
+    assert len(text) < len(json.dumps(tools)) / 2
+    lines = text.split("\n")
+    assert len(lines) == len(tools)
+    for item, line in zip(tools, lines):
+        function = item["function"]
+        assert line.startswith(f"- {function['name']}(")
+        for name in function["parameters"].get("properties", {}):
+            assert f"{name}: " in line
+    assert 'button: "left"|"right"|"middle" = "left"' in text
+    assert "percent: integer 0..100)" in text
+
+
+def test_nested_arguments_keep_their_schema():
+    parameters = {
+        "properties": {"point": {"$ref": "#/$defs/Point"}},
+        "$defs": {"Point": {"properties": {"x": {"type": "integer"}}}},
+    }
+    function = {"name": "go", "description": "Go.", "parameters": parameters}
+    text = gateway.describe_tools([{"type": "function", "function": function}])
+    assert json.loads(text.removeprefix("- ")) == function
+
+
 def test_words_appear_live_but_tags_do_not(agent, service):
     service.answers += [
         'Adding now.\n<CALL>{"name": "add", "arguments": {"a": 2, "b": 3}}</CALL>',

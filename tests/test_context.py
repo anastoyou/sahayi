@@ -26,10 +26,49 @@ def test_old_output_is_pruned_but_recent_output_and_skills_are_not():
         messages += step(number, f"start{'x' * 5000}end")
     sizes = [len(m["content"]) for m in prepare_history(messages, True) if m["role"] == "tool"]
     assert sizes[0] == 5000 and sizes[3:] == [5008] * 3
-    assert all(size < 1600 for size in sizes[1:3])
+    assert all(size < 1000 for size in sizes[1:3])
     pruned = prepare_history(messages, True)[4]["content"]
     assert pruned.startswith("start") and pruned.endswith("end")
     assert len(messages[4]["content"]) == 5008  # The original is untouched
+
+
+def test_old_long_commands_are_shortened_and_stay_valid():
+    messages = [{"role": "user", "content": "go"}]
+    for number in range(5):
+        arguments = json.dumps({"command": 'echo "അ"\n' * 200, "wait": 5})
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [call("run", arguments, number=number)],
+            }
+        )
+        messages.append(
+            {"role": "tool", "tool_call_id": f"call_{number}", "content": "done"}
+        )
+    sent = [
+        json.loads(m["tool_calls"][0]["function"]["arguments"])
+        for m in prepare_history(messages, True)
+        if m.get("tool_calls")
+    ]
+    assert [len(a["command"]) < 400 for a in sent] == [True, True, False, False, False]
+    assert all(a["wait"] == 5 for a in sent)
+    assert "characters removed" in sent[0]["command"]
+
+
+def test_replaced_control_lists_are_dropped_but_recent_ones_stay():
+    messages = [{"role": "user", "content": "go"}]
+    for number in range(5):
+        messages += step(number, "1 Button " * 50, "inspect_window")
+    sent = [m["content"] for m in prepare_history(messages, True) if m["role"] == "tool"]
+    assert [text.startswith("[An older list") for text in sent] == [True, True] + [False] * 3
+
+
+def test_screenshots_are_dropped_after_some_steps():
+    messages = [{"role": "user", "content": "go"}, *step(1), image(), *step(2), *step(3)]
+    assert any(map(context.is_image, prepare_history(messages, True)))
+    messages += step(4)
+    assert not any(map(context.is_image, prepare_history(messages, True)))
 
 
 def test_only_the_latest_screenshots_are_sent():

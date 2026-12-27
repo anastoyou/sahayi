@@ -49,9 +49,13 @@ Screenshots stay in working memory only while a task runs.
 
 Every step sends the chat again, so its size decides the cost.
 
-- **Pruning:** tool output older than the last three steps keeps its first and last 700
-  characters. Only the latest screenshots are sent.
-- **Checkpoint:** above 50,000 characters, older messages are replaced by a summary the model
+- **Pruning:** tool output older than the last three steps keeps its first and last 400
+  characters, and long commands the model wrote keep 150 from each end. Only the latest
+  screenshots are sent, and none once three steps have passed without a new one.
+- **Tool list:** the gateway gets one line per tool instead of its JSON Schema, which
+  is less than half the size. Tools with nested arguments keep the full schema.
+- **Tool output:** `inspect_window` and `list_windows` return one short line per item.
+- **Checkpoint:** above 30,000 characters, older messages are replaced by a summary the model
   writes. The user's own messages are kept word for word, up to 8,000 characters in total.
   The saved chat is not changed. If no summary can be made, the oldest turns are left out.
 - **Waiting:** `wait_until` repeats a PowerShell check without the model. Long sleeps in
