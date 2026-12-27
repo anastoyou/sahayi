@@ -268,6 +268,18 @@ async function openPhone() {
 $('open-phone').onclick = attempt(openPhone);
 $('close-phone').onclick = () => $('phone').close();
 
+// Keep the window above other apps
+
+function showPin() {
+  const on = state.settings.keep_on_top;
+  $('pin').setAttribute('aria-pressed', on);
+  $('pin').title = on ? 'Stop keeping on top' : 'Keep on top of other windows';
+}
+$('pin').onclick = attempt(async () => {
+  state = await getJson('PUT', 'settings', {...state.settings, keep_on_top: !state.settings.keep_on_top});
+  showPin();
+});
+
 // Flyout: a small window above every other app
 
 let flyout = false;
@@ -301,6 +313,24 @@ $('flyout-stop').onclick = attempt(async () => {
 });
 // In the flyout a pause ends each sentence, so the button only pauses listening.
 $('flyout-mic').onclick = attempt(() => listen(recording === 'listening' ? 'cancel' : 'start'));
+
+// New versions
+
+let putOff = [];
+function showUpdate() {
+  const {version, installing, problem} = state.update;
+  $('update').hidden = !installing && (!(problem || version) || putOff.includes(problem || version));
+  $('update-text').textContent = installing ? 'Installing the update. Sahayi closes and opens again by itself.'
+    : problem || `Sahayi ${version} is available.`;
+  $('update-now').hidden = !version || installing;
+  $('update-now').textContent = problem ? 'Try again' : 'Update now';
+  $('update-later').hidden = installing;
+}
+$('update-now').onclick = attempt(() => api('POST', 'update'));
+$('update-later').onclick = () => {
+  putOff = [state.update.version, state.update.problem];
+  showUpdate();
+};
 
 // Live events
 
@@ -370,6 +400,11 @@ const handlers = {
     if (event.nothing_said && $('hands-free').checked && !busy) attempt(() => listen('start'))();
   },
   notice(event) { notice(event.text); },
+  update(event) {
+    if (!state) return;
+    state.update = event;
+    showUpdate();
+  },
   approval(event) {
     showApproval(event);
     if (!flyout) return;
@@ -529,7 +564,8 @@ async function openSettings() {
       field.add(new Option(value, value));
     field.value = value;
   }
-  $('test-result').textContent = '';
+  $('about').textContent = `Sahayi ${state.version}, with ${state.tools} tools. Ctrl+Alt+Q stops a task from anywhere.`;
+  $('test-result').textContent = $('check-result').textContent = '';
   $('plugin-errors').textContent = Object.entries(state.plugin_errors)
     .map(([file, error]) => `Plugin ${file} did not load: ${error}`).join('\n');
   renderProviderFields();
@@ -585,6 +621,18 @@ $('test-connection').onclick = settingsAttempt(async () => {
     : `Connected. ${models.length} models are available.`;
 });
 
+$('check-update').onclick = async () => {
+  $('check-result').textContent = 'Looking…';
+  try {
+    const {version} = await getJson('POST', 'update/check');
+    putOff = [];
+    showUpdate();
+    $('check-result').textContent = version ? `Sahayi ${version} is available.` : 'This is the newest version.';
+  } catch (error) {
+    $('check-result').textContent = error.message;
+  }
+};
+
 // Composer
 
 function resizeInput() {
@@ -627,6 +675,9 @@ $('menu').onclick = () => document.body.classList.toggle('show-chats');
 attempt(async () => {
   await refresh();
   $('to-flyout').hidden = !state.can_float;
+  $('pin').hidden = !state.can_pin;
+  showPin();
+  showUpdate();
   $('open-phone').hidden = !state.phone;
   newChat();
   connect();

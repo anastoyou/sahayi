@@ -40,6 +40,12 @@ The other PC looks up the gateway's current address and key in the gateway's Neo
 database, so the main PC must be on with the gateway and its tunnel running. Anyone
 who has `gateway-link.json` can use the gateway.
 
+**Updates:** the other PCs look for a new version when Sahayi starts and every six hours, and
+offer **Update now**. To offer one, raise `__version__` in `sahayi/__init__.py` and run
+`.venv\Scripts\python -m sahayi.share` on the main PC. A folder made with Git pulls the new
+version from GitHub instead, so push it there too. PCs with a version before 0.2.0 need the
+new zip or a `git pull` once.
+
 After changing the gateway's key, run `.venv\Scripts\python -m sahayi.share` on the main
 PC. It also creates `Sahayi-for-other-PCs.zip`, for copying without Git.
 
@@ -52,6 +58,7 @@ replies use Microsoft's online voices.
 | To do this | Do this |
 | --- | --- |
 | Speak | Press the microphone. It stops listening after you pause. |
+| Keep the window on top | Press the pin at the top. Press it again to let go. |
 | Keep talking | Turn on **Hands-free**. Sahayi becomes a small window above every other app, and listens again after each reply. |
 | Move the small window | Drag it. **Double-click** it for the full window. **Mini window** makes it small again. |
 | Change the voice | **Settings > Voice**, then **Hear this voice**. |

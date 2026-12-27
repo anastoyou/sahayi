@@ -41,6 +41,8 @@ class Settings(BaseModel):
     speech_language: Literal["auto", "ml-IN", "en-IN"] = "auto"
     speak_replies: bool = True
     phone_access: bool = True
+    keep_on_top: bool = False
+    check_updates: bool = True
     voice: str = "en-US-AvaMultilingualNeural"
 
     @classmethod

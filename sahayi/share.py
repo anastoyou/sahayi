@@ -3,10 +3,16 @@
 Run it on the PC with the gateway. It saves the gateway's key in the gateway's own Neon
 database, creates a login that can only read the address and the key, and packs Sahayi
 with that login into a zip file. Run it again after changing the gateway's key.
+
+It also saves this version of Sahayi there, and other PCs offer it as an update. For that,
+raise __version__ in sahayi/__init__.py first.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import io
 import json
 import re
 import secrets
@@ -19,6 +25,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from . import __version__
 from .core.config import GATEWAY_ENV
 from .core.link import FIND_GATEWAY, LINK_FILE, sql_request
 
@@ -52,16 +59,49 @@ def _reader_login(owner: str) -> str:
     return parts._replace(netloc=f"{ROLE}:{password}@{host}").geturl()
 
 
-def _pack() -> None:
+def _files() -> list[Path]:
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, capture_output=True, check=True,
     ).stdout.decode("utf-8")
-    files = [ROOT / name for name in listed.split("\0") if name]
-    with zipfile.ZipFile(PACKAGE, "w", zipfile.ZIP_DEFLATED) as package:
-        for path in {*files, LINK_FILE}:
-            if path.is_file():
-                package.write(path, Path("Sahayi") / path.relative_to(ROOT))
+    files = {ROOT / name for name in listed.split("\0") if name} - {LINK_FILE}
+    return sorted(path for path in files if path.is_file())
+
+
+def _pack(files: list[Path], target: Path | io.BytesIO) -> None:
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as package:
+        for path in files:
+            package.write(path, Path("Sahayi") / path.relative_to(ROOT))
+
+
+def _offer_update(owner: str, instance: str, files: list[Path]) -> None:
+    """Save this version for the other PCs. They keep the link file they have."""
+    data = io.BytesIO()
+    _pack(files, data)
+    digest = hashlib.sha256(data.getvalue()).hexdigest()
+    _run(
+        owner,
+        "CREATE TABLE IF NOT EXISTS sahayi_update (instance TEXT PRIMARY KEY, "
+        "version TEXT NOT NULL, sha256 TEXT NOT NULL, package TEXT NOT NULL)",
+    )
+    before = _run(
+        owner, "SELECT version, sha256 FROM sahayi_update WHERE instance = $1", [instance]
+    )
+    _run(
+        owner,
+        "INSERT INTO sahayi_update VALUES ($1, $2, $3, $4) "
+        "ON CONFLICT (instance) DO UPDATE SET version = EXCLUDED.version, "
+        "sha256 = EXCLUDED.sha256, package = EXCLUDED.package",
+        [instance, __version__, digest, base64.b64encode(data.getvalue()).decode()],
+    )
+    _run(owner, f"GRANT SELECT ON sahayi_update TO {ROLE}")
+    if before == [{"version": __version__, "sha256": digest}]:
+        print(f"Other PCs already had version {__version__} on offer.")
+    elif before and before[0]["version"] == __version__:
+        print(f"The files have changed, but the version is still {__version__}. PCs that")
+        print("have it do not update. Raise it in sahayi/__init__.py and run this again.")
+    else:
+        print(f"Other PCs now offer version {__version__} as an update.")
 
 
 def main() -> None:
@@ -96,7 +136,9 @@ def main() -> None:
     LINK_FILE.write_text(json.dumps(link, indent=2), encoding="utf-8")
     if not _run(database, FIND_GATEWAY, [instance]):
         sys.exit("The gateway has not saved its address yet. Start it, then try again.")
-    _pack()
+    files = _files()
+    _offer_update(owner, instance, files)
+    _pack([*files, LINK_FILE], PACKAGE)
     print(f"Ready: {PACKAGE}")
     print("Unzip it on the other PC and double-click start.bat. Anyone who has this file")
     print("can use your AI gateway. If gateway-link.json changed, commit and push it too.")

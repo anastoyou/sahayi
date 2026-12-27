@@ -13,6 +13,7 @@ import secrets
 import socket
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -31,7 +32,9 @@ from .core.providers import PROVIDERS, AgentError, list_models
 from .core.registry import ToolRegistry
 from .core.schedule import ScheduleStore
 from .core.voice import VOICES, Recorder, synthesize, transcribe
+from . import __version__
 from .phone import PhoneLink
+from .update import Updater
 from .window import NoWindow
 
 log = logging.getLogger(__name__)
@@ -121,6 +124,7 @@ class Service:
         self.token = secrets.token_urlsafe(32)
         self.window = window or NoWindow()
         self.settings = Settings.load()
+        self.window.pin(self.settings.keep_on_top)
         self.store = MemoryStore()
         self.schedules = ScheduleStore()
         self.registry = ToolRegistry()
@@ -137,6 +141,9 @@ class Service:
         self._pending: dict[str, tuple[asyncio.Future, dict[str, Any]]] = {}
         self._tasks: set[asyncio.Task] = set()
         self.phone = PhoneLink(self)
+        self.updater = Updater(
+            self.broadcast, lambda: self.busy or self.recording != "off"
+        )
 
     def _start(self, work: Any) -> None:
         task = asyncio.create_task(work)
@@ -193,7 +200,7 @@ class Service:
         }
         self._pending[identifier] = (future, event)
         try:
-            await self._set_attention(True)
+            await self._tell_window(self.window.attention, True)
             await self.broadcast(event)
             approved = await future
             log.info("%s was %s", request.tool, "approved" if approved else "declined")
@@ -201,12 +208,12 @@ class Service:
         finally:
             self._pending.pop(identifier, None)
             if not self._pending:
-                await self._set_attention(False)
+                await self._tell_window(self.window.attention, False)
             await self.broadcast({"type": "approval_done", "id": identifier})
 
-    async def _set_attention(self, needed: bool) -> None:
+    async def _tell_window(self, change: Callable[[bool], None], on: bool) -> None:
         try:
-            await asyncio.to_thread(self.window.attention, needed)
+            await asyncio.to_thread(change, on)
         except Exception:
             log.exception("Could not change the window position")
 
@@ -254,6 +261,7 @@ class Service:
             await self.broadcast({**event, **details})
 
         try:
+            await self._tell_window(self.window.working, True)
             await emit({"type": "user", "text": text})
             gate = PermissionGate(self.ask, self.settings.permission_mode)
             await self.agent.run(conversation, text, gate, emit, note)
@@ -265,6 +273,7 @@ class Service:
                 {"type": "error", "text": "Something went wrong. Details are in the log."}
             )
         finally:
+            await self._tell_window(self.window.working, False)
             self.busy = False
             await emit({"type": "idle"})
 
@@ -377,15 +386,24 @@ class Service:
             "plugin_errors": self.plugin_errors,
             "voices": VOICES,
             "can_float": self.window.can_float,
+            "can_pin": self.window.can_pin,
             "phone": self.phone.available,
+            "version": __version__,
+            "update": self.updater.state(),
         }
 
     def update_settings(self, settings: Settings) -> None:
         settings.save()
         self.settings = settings
         self.agent.settings = settings
+        self._start(self._tell_window(self.window.pin, settings.keep_on_top))
         if self.phone.available:
             self._start(self.apply_phone_access())
+
+    def quit(self) -> None:
+        self.stop()
+        # On a thread that may wait for the window's own
+        threading.Timer(0.3, self.window.quit).start()
 
     async def apply_phone_access(self) -> None:
         await (self.phone.start() if self.settings.phone_access else self.phone.stop())
@@ -485,6 +503,17 @@ def create_app(service: Service) -> FastAPI:
         audio = await synthesize(body.text, settings)
         return Response(audio, media_type="audio/mpeg")
 
+    @app.post("/api/update/check", dependencies=private)
+    async def check_update():
+        await service.updater.check()
+        return service.updater.state()
+
+    @app.post("/api/update", dependencies=private)
+    async def install_update():
+        service.updater.require_update()
+        service._start(service.updater.install(service.quit))
+        return {"ok": True}
+
     @app.get("/api/phone", dependencies=private)
     async def phone():
         return service.phone.state()
@@ -562,13 +591,19 @@ class LocalServer:
     def _run(self) -> None:
         async def serve() -> None:
             self.loop = asyncio.get_running_loop()
-            schedules = asyncio.create_task(self.service.run_schedules())
+            background = [
+                asyncio.create_task(self.service.run_schedules()),
+                asyncio.create_task(
+                    self.service.updater.watch(lambda: self.service.settings.check_updates)
+                ),
+            ]
             if self.service.phone.available:
                 await self.service.apply_phone_access()
             try:
                 await self._server.serve(sockets=[self._socket])
             finally:
-                schedules.cancel()
+                for task in background:
+                    task.cancel()
                 await self.service.phone.stop()
 
         asyncio.run(serve())

@@ -21,11 +21,20 @@
     <header>
       <button id="menu" class="quiet" aria-label="Show chats">☰</button>
       <span id="status" role="status">Ready</span>
+      <button id="pin" class="quiet" aria-label="Keep on top" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6Zm3 11v6"/></svg>
+      </button>
       <button id="to-flyout" class="quiet" title="Small window above other apps" hidden>Mini window</button>
       <label class="switch" title="Keep talking in a small window above other apps">
         <input type="checkbox" id="hands-free"> Hands-free
       </label>
     </header>
+
+    <div id="update" role="status" hidden>
+      <span id="update-text"></span>
+      <button type="button" id="update-now" class="primary">Update now</button>
+      <button type="button" id="update-later">Later</button>
+    </div>
 
     <section id="messages" aria-live="polite"></section>
 
@@ -127,6 +136,14 @@
       <h3>What Sahayi remembers</h3>
       <ul id="memories" class="saved"></ul>
       <p id="plugin-errors"></p>
+
+      <h3>About</h3>
+      <p id="about"></p>
+      <label class="switch">
+        <input type="checkbox" name="check_updates"> Look for new versions
+      </label>
+      <button type="button" id="check-update">Check now</button>
+      <p id="check-result" role="status"></p>
 
       <div class="actions">
         <button type="button" id="close-settings">Cancel</button>

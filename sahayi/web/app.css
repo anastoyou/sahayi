@@ -27,6 +27,10 @@ button:disabled { opacity: .5; cursor: default; }
 .danger { color: var(--danger); border-color: var(--danger); }
 .quiet { background: none; border-color: transparent; }
 .wide { width: 100%; }
+#pin { padding: 7px 9px; line-height: 0; color: var(--soft); }
+#pin svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+#pin[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+#pin[aria-pressed="true"] svg { fill: currentColor; }
 
 #sidebar {
   width: 250px; flex: none; display: flex; flex-direction: column; gap: 12px;
@@ -52,7 +56,8 @@ header {
   display: flex; align-items: center; gap: 12px; padding: 10px 20px;
   border-bottom: 1px solid var(--line);
 }
-#status { flex: 1; color: var(--soft); }
+header > * { flex: none; white-space: nowrap; }
+#status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
 #menu { display: none; }
 .switch { display: flex; align-items: center; gap: 8px; }
 .switch input { accent-color: var(--accent); width: 17px; height: 17px; }
@@ -91,6 +96,11 @@ header {
 .approval { border: 2px solid var(--accent); border-radius: 14px; padding: 14px 16px; }
 .approval p { margin: 2px 0; }
 #notice { color: var(--danger); }
+#update:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 20px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+#update-text { flex: 1; min-width: 200px; }
 #composer { display: flex; align-items: flex-end; gap: 10px; padding: 0 20px 20px; }
 #input {
   flex: 1; min-width: 0; resize: none; max-height: 180px; padding: 10px 16px;
@@ -128,6 +138,7 @@ dialog input:not([type=checkbox]), dialog select {
 .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 
 @media (max-width: 720px) {
+  header { gap: 2px; padding: 10px 12px; }
   #sidebar { display: none; position: fixed; inset: 0 auto 0 0; z-index: 2; }
   body.show-chats #sidebar { display: flex; box-shadow: 0 0 40px rgb(0 0 0 / .4); }
   #menu { display: block; }

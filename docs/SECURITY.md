@@ -18,6 +18,9 @@
   and key. The file is in the repository, so everyone who can see the
   repository can use the gateway. To cut everyone off, change
   `GATEWAY_FIXED_API_KEY`, delete `gateway-link.json` and run the command again.
+- **Updates:** nothing is installed until you choose **Update now**. The package has to match
+  the checksum in the Neon database. Only the owner's login of the main PC can write there, so
+  protect it: whoever has it could put another program on all PCs.
 - **Files:** deleting uses the Recycle Bin. Copying and moving never overwrite.
 
 - **Phone:** a connected phone can do everything the PC's user can, so treat the QR code
@@ -27,6 +30,8 @@
   **Settings > Phone**.
 - **Hands-free:** the microphone stays on until you pause it or turn Hands-free off. Speech
   it hears, also from other people or a video, is sent to Google and can become a command.
+- **Pinned window:** while a task runs, it is left out of screenshots and screen sharing. It
+  goes behind the other windows when the assistant has to click under it, until the task ends.
 - **Small window:** it is left out of screenshots and screen sharing, and moves away when the
   assistant has to click under it. A question always opens the full window.
 - **Scheduled tasks:** they run with the permission mode in Settings, so with full control

@@ -26,7 +26,8 @@ Tools (sahayi/tools/*.py) and user plugins
 | `core/providers.py` | AI services and readable error messages |
 | `core/gateway.py` | Personal AI gateway: tool calls carried as tagged text |
 | `core/link.py` | Finds the gateway from another PC through its Neon database |
-| `share.py` | Prepares the files for other PCs |
+| `share.py` | Prepares the files for other PCs, and offers them this version |
+| `update.py` | Finds a new version, replaces the files and opens Sahayi again |
 | `core/registry.py` | Tool schemas, validation, time limits, plugins |
 | `core/permissions.py` | Risk levels and approval rules |
 | `core/memory.py` | Facts and chats in SQLite |
